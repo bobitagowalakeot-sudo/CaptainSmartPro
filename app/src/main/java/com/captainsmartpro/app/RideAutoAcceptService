@@ -1,0 +1,314 @@
+package com.captainsmartpro.app
+
+import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.content.Intent
+import android.graphics.Path
+import android.graphics.Rect
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import com.google.firebase.database.DataSnapshot
+import com.google.firebase.database.DatabaseError
+import com.google.firebase.database.FirebaseDatabase
+import com.google.firebase.database.ValueEventListener
+import java.util.regex.Pattern
+
+class RideAutoAcceptService : AccessibilityService() {
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val db by lazy {
+        FirebaseDatabase.getInstance(CAPTAIN_SMART_PRO_DB_URL)
+    }
+
+    private var riderMobile: String = ""
+    private var autoAcceptEnabled: Boolean = false
+    private var openRideMode: Boolean = false
+    private var activePlatform: String = ACTIVE_RIDE_PLATFORM_DEFAULT
+
+    private var pickupFilterOn: Boolean = false
+    private var maxPickupKm: Double = 1.0
+
+    private var dropFilterOn: Boolean = false
+    private var maxDropKm: Double = 4.0
+
+    private var minFareFilterOn: Boolean = true
+    private var minFareAmount: Int = 100
+
+    private var lastEventTime: Long = 0L
+    private var lastAcceptedSignature: String = ""
+    private var lastAcceptedAt: Long = 0L
+
+    companion object {
+        private const val TAG = "CaptainSmartAutoAccept"
+        private const val TWELVE_HOURS_MS = 12L * 60L * 60L * 1000L
+        private const val THROTTLE_MS = 350L
+    }
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        loadPrefsAndSyncConfig()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        loadPrefsAndSyncConfig()
+        return super.onStartCommand(intent, flags, startId)
+    }
+
+    private fun loadPrefsAndSyncConfig() {
+        val prefs = getSharedPreferences("captain_swan_prefs", MODE_PRIVATE)
+        riderMobile = prefs.getString("rider_mobile", "") ?: ""
+        autoAcceptEnabled = prefs.getBoolean("auto_accept_enabled", false)
+        openRideMode = prefs.getBoolean("open_ride_mode", false)
+        activePlatform = prefs.getString("active_platform", ACTIVE_RIDE_PLATFORM_DEFAULT)
+            ?.takeIf { it.isNotBlank() } ?: ACTIVE_RIDE_PLATFORM_DEFAULT
+
+        pickupFilterOn = prefs.getBoolean("pickup_filter_on", false)
+        maxPickupKm = prefs.getFloat("max_pickup_km", 1.0f).toDouble()
+
+        dropFilterOn = prefs.getBoolean("drop_filter_on", false)
+        maxDropKm = prefs.getFloat("max_drop_km", 4.0f).toDouble()
+
+        minFareFilterOn = prefs.getBoolean("min_fare_filter_on", true)
+        minFareAmount = prefs.getInt("min_fare_amount", 100)
+
+        if (riderMobile.isNotBlank()) {
+            val riderRef = db.reference.child("riders").child(riderMobile)
+            riderRef.child("rules")
+                .addListenerForSingleValueEvent(object : ValueEventListener {
+                    override fun onDataChange(snapshot: DataSnapshot) {
+                        if (!snapshot.exists()) return
+                        autoAcceptEnabled = snapshot.child("autoAccept").getValue(Boolean::class.java) ?: autoAcceptEnabled
+                        openRideMode = snapshot.child("openRideMode").getValue(Boolean::class.java) ?: openRideMode
+                        activePlatform = snapshot.child("activePlatform").getValue(String::class.java)
+                            ?.takeIf { it.isNotBlank() } ?: activePlatform
+                        pickupFilterOn = snapshot.child("pickupFilterOn").getValue(Boolean::class.java) ?: pickupFilterOn
+                        maxPickupKm = snapshot.child("maxPickupKm").getValue(Double::class.java) ?: maxPickupKm
+                        dropFilterOn = snapshot.child("dropFilterOn").getValue(Boolean::class.java) ?: dropFilterOn
+                        maxDropKm = snapshot.child("maxDropKm").getValue(Double::class.java) ?: maxDropKm
+                        minFareFilterOn = snapshot.child("minFareFilterOn").getValue(Boolean::class.java) ?: minFareFilterOn
+                        minFareAmount = snapshot.child("minFareAmount").getValue(Int::class.java) ?: minFareAmount
+                    }
+
+                    override fun onCancelled(error: DatabaseError) {
+                        Log.w(TAG, "Rule sync skipped: ${error.message}")
+                    }
+                })
+
+            riderRef.child("liveActivity12h").setValue(
+                mapOf(
+                    "platform" to activePlatform,
+                    "supportedPlatforms" to SUPPORTED_RIDE_PLATFORMS,
+                    "autoAcceptEnabled" to autoAcceptEnabled,
+                    "updatedAt" to System.currentTimeMillis(),
+                    "expiresAt" to (System.currentTimeMillis() + TWELVE_HOURS_MS)
+                )
+            )
+        }
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event == null) return
+        val now = System.currentTimeMillis()
+        if (now - lastEventTime < THROTTLE_MS) return
+        lastEventTime = now
+
+        if (!autoAcceptEnabled) return
+        if (event.packageName?.toString() == packageName) return
+
+        val root = rootInActiveWindow ?: return
+        try {
+            inspectScreenForRide(root, now)
+        } finally {
+            root.recycle()
+        }
+    }
+
+    private fun inspectScreenForRide(root: AccessibilityNodeInfo, now: Long) {
+        val texts = mutableListOf<String>()
+        var acceptNode: AccessibilityNodeInfo? = null
+
+        collectNodes(root, texts) { node ->
+            val label = ((node.text?.toString() ?: "") + " " + (node.contentDescription?.toString() ?: "")).trim()
+            if (acceptNode == null && isAcceptButtonLabel(label) && node.isEnabled) {
+                acceptNode = node
+            }
+        }
+
+        if (acceptNode == null || texts.isEmpty()) return
+
+        val combinedText = texts.joinToString(" | ")
+        val fare = extractFare(texts)
+        val pickupKm = extractPickupKm(texts)
+        val dropKm = extractDropKm(texts)
+        val routeInfo = extractRoute(texts)
+
+        if (!openRideMode) {
+            if (pickupFilterOn && pickupKm != null && pickupKm > maxPickupKm) return
+            if (dropFilterOn && dropKm != null && dropKm > maxDropKm) return
+            if (minFareFilterOn && fare != null && fare < minFareAmount) return
+        }
+
+        val signature = "${activePlatform}_${fare ?: 0}_${pickupKm ?: 0.0}_${dropKm ?: 0.0}_${routeInfo.take(40)}"
+        if (signature == lastAcceptedSignature && (now - lastAcceptedAt) < 4000L) return
+
+        val clicked = performNodeClick(acceptNode!!)
+        if (clicked) {
+            lastAcceptedSignature = signature
+            lastAcceptedAt = now
+            recordAcceptedRide12h(
+                acceptedAt = now,
+                fare = fare ?: 0,
+                pickupKm = pickupKm ?: 0.0,
+                dropKm = dropKm ?: 0.0,
+                routeSummary = routeInfo.ifBlank { combinedText.take(120) }
+            )
+        }
+    }
+
+    private fun collectNodes(
+        node: AccessibilityNodeInfo,
+        texts: MutableList<String>,
+        onCandidate: (AccessibilityNodeInfo) -> Unit
+    ) {
+        val rawText = node.text?.toString()?.trim()
+        if (!rawText.isNullOrEmpty()) {
+            texts.add(rawText)
+        }
+        onCandidate(node)
+
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            collectNodes(child, texts, onCandidate)
+            child.recycle()
+        }
+    }
+
+    private fun isAcceptButtonLabel(label: String): Boolean {
+        val lower = label.lowercase()
+        return lower.contains("accept") ||
+            lower.contains("book") ||
+            lower.contains("confirm") ||
+            lower.contains("स्वीकार") ||
+            lower.contains("एक्सेप्ट")
+    }
+
+    private fun extractFare(texts: List<String>): Int? {
+        val farePattern = Pattern.compile("(?:₹|rs\\.?|inr)\\s*(\\d+(?:\\.\\d+)?)", Pattern.CASE_INSENSITIVE)
+        for (line in texts) {
+            val matcher = farePattern.matcher(line)
+            if (matcher.find()) {
+                return matcher.group(1)?.toDoubleOrNull()?.toInt()
+            }
+        }
+        return null
+    }
+
+    private fun extractPickupKm(texts: List<String>): Double? {
+        val pickupPattern = Pattern.compile("(?:pickup|pick\\s*up|away|from).*?(\\d+(?:\\.\\d+)?)\\s*km", Pattern.CASE_INSENSITIVE)
+        for (line in texts) {
+            val matcher = pickupPattern.matcher(line)
+            if (matcher.find()) {
+                return matcher.group(1)?.toDoubleOrNull()
+            }
+        }
+        return null
+    }
+
+    private fun extractDropKm(texts: List<String>): Double? {
+        val dropPattern = Pattern.compile("(?:drop|trip|distance|total).*?(\\d+(?:\\.\\d+)?)\\s*km", Pattern.CASE_INSENSITIVE)
+        for (line in texts) {
+            val matcher = dropPattern.matcher(line)
+            if (matcher.find()) {
+                return matcher.group(1)?.toDoubleOrNull()
+            }
+        }
+        return null
+    }
+
+    private fun extractRoute(texts: List<String>): String {
+        val meaningful = texts.filter {
+            it.length in 4..90 &&
+                !it.equals("accept", ignoreCase = true) &&
+                !it.matches(Regex("^[₹0-9.,\\s]+$"))
+        }
+        return meaningful.take(3).joinToString(" -> ")
+    }
+
+    private fun performNodeClick(node: AccessibilityNodeInfo): Boolean {
+        var current: AccessibilityNodeInfo? = node
+        while (current != null) {
+            if (current.isClickable) {
+                val clicked = current.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                if (clicked) return true
+            }
+            current = current.parent
+        }
+
+        val bounds = Rect()
+        node.getBoundsInScreen(bounds)
+        if (bounds.isEmpty() || Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return false
+
+        val x = bounds.exactCenterX()
+        val y = bounds.exactCenterY()
+        val clickPath = Path().apply { moveTo(x, y) }
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(clickPath, 0L, 60L))
+            .build()
+
+        return dispatchGesture(gesture, null, null)
+    }
+
+    private fun recordAcceptedRide12h(
+        acceptedAt: Long,
+        fare: Int,
+        pickupKm: Double,
+        dropKm: Double,
+        routeSummary: String
+    ) {
+        if (riderMobile.isBlank()) return
+
+        val expiryAt = acceptedAt + TWELVE_HOURS_MS
+        val historyRef = db.reference.child("ride_history_12h").child(riderMobile)
+
+        val ridePayload = mapOf(
+            "platform" to activePlatform,
+            "amount" to fare,
+            "pickupKm" to pickupKm,
+            "dropKm" to dropKm,
+            "route" to routeSummary,
+            "acceptedAt" to acceptedAt,
+            "expiresAt" to expiryAt
+        )
+
+        historyRef.push().setValue(ridePayload)
+
+        // Purge expired items older than 12 hours to keep storage light
+        handler.post {
+            historyRef.orderByChild("expiresAt").endAt(acceptedAt.toDouble())
+                .addListenerForSingleValueEvent(object : ValueEventListener {
+                    override fun onDataChange(snapshot: DataSnapshot) {
+                        for (child in snapshot.children) {
+                            child.ref.removeValue()
+                        }
+                    }
+
+                    override fun onCancelled(error: DatabaseError) {
+                        Log.w(TAG, "12h cleanup skipped: ${error.message}")
+                    }
+                })
+        }
+    }
+
+    override fun onInterrupt() {
+        handler.removeCallbacksAndMessages(null)
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        handler.removeCallbacksAndMessages(null)
+    }
+}
