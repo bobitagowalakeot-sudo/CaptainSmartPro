@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1020833051280",
+    "project_id": "captain-smart-pro",
+    "storage_bucket": "captain-smart-pro.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1020833051280:android:29f697674278e3f4f09e15",
+        "android_client_info": {
+          "package_name": "com.captainsmartpro.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAA3YUnkjmEjqBRJYQ0SpmNtj56AU2HHlA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
