@@ -5,6 +5,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Color
 import android.net.TrafficStats
 import android.os.Build
 import android.os.Environment
@@ -12,9 +13,11 @@ import android.os.Process
 import android.provider.MediaStore
 import android.view.LayoutInflater
 import android.view.View
+import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import java.io.ByteArrayOutputStream
@@ -123,19 +126,19 @@ class VehicleSelectorController(
     private val rootView: View,
     private val onRiderProfileReady: (name: String, phone: String, vehicle: VehicleType) -> Unit
 ) {
-    private val etName: EditText? = rootView.findViewById(R.id.etRiderName)
-    private val etPhone: EditText? = rootView.findViewById(R.id.etRiderPhone)
-    private val tvStatus: TextView? = rootView.findViewById(R.id.tvSelectedVehicleStatus)
-    private val btnSave: Button? = rootView.findViewById(R.id.btnCreateRiderId)
+    private val etName: EditText? = findEditTextByName(rootView, "etRiderName")
+    private val etPhone: EditText? = findEditTextByName(rootView, "etRiderPhone")
+    private val tvStatus: TextView? = findTextViewByName(rootView, "tvSelectedVehicleStatus")
+    private val btnSave: Button? = findButtonByName(rootView, "btnCreateRiderId")
 
     private val optionMap: Map<VehicleType, View?> = mapOf(
-        VehicleType.BIKE to rootView.findViewById(R.id.btnVehicleBike),
-        VehicleType.SCOOTY to rootView.findViewById(R.id.btnVehicleScooty),
-        VehicleType.EV_SCOOTY to rootView.findViewById(R.id.btnVehicleEvScooty),
-        VehicleType.AUTO to rootView.findViewById(R.id.btnVehicleAuto),
-        VehicleType.ERIKSHA to rootView.findViewById(R.id.btnVehicleEriksha),
-        VehicleType.TAXI to rootView.findViewById(R.id.btnVehicleTaxi),
-        VehicleType.CAR to rootView.findViewById(R.id.btnVehicleCar)
+        VehicleType.BIKE to findViewByName(rootView, "btnVehicleBike"),
+        VehicleType.SCOOTY to findViewByName(rootView, "btnVehicleScooty"),
+        VehicleType.EV_SCOOTY to findViewByName(rootView, "btnVehicleEvScooty"),
+        VehicleType.AUTO to findViewById<View>(rootView.resources.getIdentifier("btnVehicleAuto", "id", rootView.context.packageName)),
+        VehicleType.ERIKSHA to findViewById<View>(rootView.resources.getIdentifier("btnVehicleEriksha", "id", rootView.context.packageName)),
+        VehicleType.TAXI to findViewById<View>(rootView.resources.getIdentifier("btnVehicleTaxi", "id", rootView.context.packageName)),
+        VehicleType.CAR to findViewById<View>(rootView.resources.getIdentifier("btnVehicleCar", "id", rootView.context.packageName))
     )
 
     private var selectedVehicle: VehicleType? = null
@@ -191,6 +194,23 @@ class VehicleSelectorController(
         val netSpeed = FleetNetworkAndMediaHelper.currentNetSpeedLabel(rootView.context)
         tvStatus?.text = "Selected Vehicle: ${type.label} • $ACTIVE_RIDE_PLATFORM_DEFAULT Ready (Ola/Uber) • $netSpeed"
     }
+
+    private fun findViewByName(parent: View, idName: String): View? {
+        val id = parent.resources.getIdentifier(idName, "id", parent.context.packageName)
+        return if (id != 0) parent.findViewById(id) else null
+    }
+
+    private fun findEditTextByName(parent: View, idName: String): EditText? {
+        return findViewByName(parent, idName) as? EditText
+    }
+
+    private fun findTextViewByName(parent: View, idName: String): TextView? {
+        return findViewByName(parent, idName) as? TextView
+    }
+
+    private fun findButtonByName(parent: View, idName: String): Button? {
+        return findViewByName(parent, idName) as? Button
+    }
 }
 
 object CrashFreePhotoDialog {
@@ -202,49 +222,111 @@ object CrashFreePhotoDialog {
         bitmap: Bitmap?
     ) {
         try {
-            val inflater = LayoutInflater.from(context)
-            val dialogView = inflater.inflate(R.layout.dialog_rider_photo_safe, null, false)
-
-            val tvTitle = dialogView.findViewById(R.id.tvPhotoTitle) as? TextView
-            val ivPhoto = dialogView.findViewById(R.id.ivRiderPhotoPreview) as? ImageView
-            val btnDownload = dialogView.findViewById(R.id.btnDownloadPhoto) as? Button
-            val btnClose = dialogView.findViewById(R.id.btnClosePhoto) as? Button
-
             val safeName = riderName?.trim().takeUnless { it.isNullOrEmpty() } ?: "Rider"
             val safePhone = riderPhone?.trim().takeUnless { it.isNullOrEmpty() } ?: ""
             val speedText = FleetNetworkAndMediaHelper.currentNetSpeedLabel(context)
-            tvTitle?.text = if (safePhone.isNotEmpty()) {
+            val titleText = if (safePhone.isNotEmpty()) {
                 "Photo from $safeName ($safePhone) • $speedText"
             } else {
                 "Photo from $safeName • $speedText"
             }
 
-            if (bitmap != null && !bitmap.isRecycled) {
-                ivPhoto?.setImageBitmap(bitmap)
-            } else {
-                ivPhoto?.setImageResource(android.R.drawable.ic_menu_gallery)
-            }
+            val layoutResId = context.resources.getIdentifier(
+                "dialog_rider_photo_safe",
+                "layout",
+                context.packageName
+            )
 
-            val builder = AlertDialog.Builder(context)
-                .setView(dialogView)
-                .setCancelable(true)
-            val dialog = builder.create()
+            if (layoutResId != 0) {
+                val inflater = LayoutInflater.from(context)
+                val inflatedView = inflater.inflate(layoutResId, null, false)
 
-            btnDownload?.setOnClickListener {
-                if (bitmap == null || bitmap.isRecycled) {
-                    Toast.makeText(context, "No photo available to download", Toast.LENGTH_SHORT).show()
-                    return@setOnClickListener
+                val tvTitleId = context.resources.getIdentifier("tvPhotoTitle", "id", context.packageName)
+                val ivPhotoId = context.resources.getIdentifier("ivRiderPhotoPreview", "id", context.packageName)
+                val btnDownloadId = context.resources.getIdentifier("btnDownloadPhoto", "id", context.packageName)
+                val btnCloseId = context.resources.getIdentifier("btnClosePhoto", "id", context.packageName)
+
+                val tvTitle = if (tvTitleId != 0) inflatedView.findViewById(tvTitleId) as? TextView else null
+                val ivPhoto = if (ivPhotoId != 0) inflatedView.findViewById(ivPhotoId) as? ImageView else null
+                val btnDownload = if (btnDownloadId != 0) inflatedView.findViewById(btnDownloadId) as? Button else null
+                val btnClose = if (btnCloseId != 0) inflatedView.findViewById(btnCloseId) as? Button else null
+
+                tvTitle?.text = titleText
+                if (bitmap != null && !bitmap.isRecycled) {
+                    ivPhoto?.setImageBitmap(bitmap)
+                } else {
+                    ivPhoto?.setImageResource(android.R.drawable.ic_menu_gallery)
                 }
-                val dlSpeed = FleetNetworkAndMediaHelper.currentNetSpeedLabel(context)
-                val saved = saveBitmapToGallery(context, bitmap, "CaptainSmartPro_Photo_${System.currentTimeMillis()}.jpg")
-                Toast.makeText(
-                    context,
-                    if (saved) "HD Photo saved to gallery ($dlSpeed)" else "Could not save photo",
-                    Toast.LENGTH_SHORT
-                ).show()
+
+                val alertBuilder = AlertDialog.Builder(context)
+                alertBuilder.setView(inflatedView)
+                alertBuilder.setCancelable(true)
+                val dialog = alertBuilder.create()
+
+                btnDownload?.setOnClickListener {
+                    downloadPhotoWithToast(context, bitmap)
+                }
+
+                btnClose?.setOnClickListener {
+                    try {
+                        if (dialog.isShowing) {
+                            dialog.dismiss()
+                        }
+                    } catch (_: Exception) {
+                    }
+                }
+
+                dialog.show()
+                return
             }
 
-            btnClose?.setOnClickListener {
+            showFallbackDialog(context, titleText, bitmap)
+        } catch (_: Exception) {
+            Toast.makeText(context, "Unable to open photo right now", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun showFallbackDialog(context: Context, titleText: String, bitmap: Bitmap?) {
+        val box = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#161B22"))
+            setPadding(28, 28, 28, 28)
+        }
+
+        val tvTitle = TextView(context).apply {
+            text = titleText
+            setTextColor(Color.WHITE)
+        }
+        box.addView(tvTitle)
+
+        val ivPhoto = ImageView(context).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                420
+            )
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            if (bitmap != null && !bitmap.isRecycled) {
+                setImageBitmap(bitmap)
+            } else {
+                setImageResource(android.R.drawable.ic_menu_gallery)
+            }
+        }
+        box.addView(ivPhoto)
+
+        val btnDownload = Button(context).apply {
+            text = "Download HD Photo"
+            setOnClickListener { downloadPhotoWithToast(context, bitmap) }
+        }
+        box.addView(btnDownload)
+
+        val alertBuilder = AlertDialog.Builder(context)
+        alertBuilder.setView(box)
+        alertBuilder.setCancelable(true)
+        val dialog = alertBuilder.create()
+
+        val btnClose = Button(context).apply {
+            text = "Close"
+            setOnClickListener {
                 try {
                     if (dialog.isShowing) {
                         dialog.dismiss()
@@ -252,11 +334,28 @@ object CrashFreePhotoDialog {
                 } catch (_: Exception) {
                 }
             }
-
-            dialog.show()
-        } catch (_: Exception) {
-            Toast.makeText(context, "Unable to open photo right now", Toast.LENGTH_SHORT).show()
         }
+        box.addView(btnClose)
+
+        dialog.show()
+    }
+
+    private fun downloadPhotoWithToast(context: Context, bitmap: Bitmap?) {
+        if (bitmap == null || bitmap.isRecycled) {
+            Toast.makeText(context, "No photo available to download", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val dlSpeed = FleetNetworkAndMediaHelper.currentNetSpeedLabel(context)
+        val saved = saveBitmapToGallery(
+            context,
+            bitmap,
+            "CaptainSmartPro_Photo_${System.currentTimeMillis()}.jpg"
+        )
+        Toast.makeText(
+            context,
+            if (saved) "HD Photo saved to gallery ($dlSpeed)" else "Could not save photo",
+            Toast.LENGTH_SHORT
+        ).show()
     }
 
     fun decodeSafeBitmap(bytes: ByteArray?): Bitmap? {
@@ -319,13 +418,21 @@ fun bindAdminRiderCard(
     cardView: View,
     rider: RiderProfileData
 ) {
-    val ivVehicle = cardView.findViewById(R.id.ivAdminRiderVehicleIcon) as? ImageView
-    val tvNamePhone = cardView.findViewById(R.id.tvAdminRiderNamePhone) as? TextView
-    val tvVehicleLabel = cardView.findViewById(R.id.tvAdminRiderVehicleLabel) as? TextView
-    val tvStatusLoc = cardView.findViewById(R.id.tvAdminRiderStatusAndLoc) as? TextView
-    val btnMap = cardView.findViewById(R.id.btnOpenGoogleMap) as? Button
-    val btnCall = cardView.findViewById(R.id.btnQuickCall) as? Button
-    val btnWhatsApp = cardView.findViewById(R.id.btnQuickWhatsApp) as? Button
+    val ctx = cardView.context
+    val pkg = ctx.packageName
+
+    fun v(name: String): View? {
+        val id = ctx.resources.getIdentifier(name, "id", pkg)
+        return if (id != 0) cardView.findViewById(id) else null
+    }
+
+    val ivVehicle = v("ivAdminRiderVehicleIcon") as? ImageView
+    val tvNamePhone = v("tvAdminRiderNamePhone") as? TextView
+    val tvVehicleLabel = v("tvAdminRiderVehicleLabel") as? TextView
+    val tvStatusLoc = v("tvAdminRiderStatusAndLoc") as? TextView
+    val btnMap = v("btnOpenGoogleMap") as? Button
+    val btnCall = v("btnQuickCall") as? Button
+    val btnWhatsApp = v("btnQuickWhatsApp") as? Button
 
     val safeName = rider.name.trim().ifEmpty { "Unknown Rider" }
     val safePhone = rider.phone.trim().ifEmpty { "No Number" }
@@ -343,7 +450,7 @@ fun bindAdminRiderCard(
         isEnabled = rider.isRemoteScreenViewEnabled,
         requestedAtMs = rider.remoteScreenRequestedAt
     )
-    val netSpeed = FleetNetworkAndMediaHelper.currentNetSpeedLabel(cardView.context)
+    val netSpeed = FleetNetworkAndMediaHelper.currentNetSpeedLabel(ctx)
 
     ivVehicle?.setImageResource(vehicleIcon)
     tvNamePhone?.text = "$safeName ($safePhone)"
@@ -351,14 +458,14 @@ fun bindAdminRiderCard(
     tvStatusLoc?.text = "Status: $onlineText • $locText • $screenText • $netSpeed"
 
     btnMap?.setOnClickListener {
-        RiderActionHelper.openRiderInGoogleMap(cardView.context, rider)
+        RiderActionHelper.openRiderInGoogleMap(ctx, rider)
     }
 
     btnCall?.setOnClickListener {
-        RiderActionHelper.callRider(cardView.context, rider.phone)
+        RiderActionHelper.callRider(ctx, rider.phone)
     }
 
     btnWhatsApp?.setOnClickListener {
-        RiderActionHelper.openWhatsAppRider(cardView.context, rider.phone)
+        RiderActionHelper.openWhatsAppRider(ctx, rider.phone)
     }
 }
