@@ -123,19 +123,19 @@ class VehicleSelectorController(
     private val rootView: View,
     private val onRiderProfileReady: (name: String, phone: String, vehicle: VehicleType) -> Unit
 ) {
-    private val etName: EditText? = rootView.findViewById(R.id.etRiderName)
-    private val etPhone: EditText? = rootView.findViewById(R.id.etRiderPhone)
-    private val tvStatus: TextView? = rootView.findViewById(R.id.tvSelectedVehicleStatus)
-    private val btnSave: Button? = rootView.findViewById(R.id.btnCreateRiderId)
+    private val etName: EditText? = rootView.findViewById<EditText>(R.id.etRiderName)
+    private val etPhone: EditText? = rootView.findViewById<EditText>(R.id.etRiderPhone)
+    private val tvStatus: TextView? = rootView.findViewById<TextView>(R.id.tvSelectedVehicleStatus)
+    private val btnSave: Button? = rootView.findViewById<Button>(R.id.btnCreateRiderId)
 
     private val optionMap: Map<VehicleType, View?> = mapOf(
-        VehicleType.BIKE to rootView.findViewById(R.id.btnVehicleBike),
-        VehicleType.SCOOTY to rootView.findViewById(R.id.btnVehicleScooty),
-        VehicleType.EV_SCOOTY to rootView.findViewById(R.id.btnVehicleEvScooty),
-        VehicleType.AUTO to rootView.findViewById(R.id.btnVehicleAuto),
-        VehicleType.ERIKSHA to rootView.findViewById(R.id.btnVehicleEriksha),
-        VehicleType.TAXI to rootView.findViewById(R.id.btnVehicleTaxi),
-        VehicleType.CAR to rootView.findViewById(R.id.btnVehicleCar)
+        VehicleType.BIKE to rootView.findViewById<View>(R.id.btnVehicleBike),
+        VehicleType.SCOOTY to rootView.findViewById<View>(R.id.btnVehicleScooty),
+        VehicleType.EV_SCOOTY to rootView.findViewById<View>(R.id.btnVehicleEvScooty),
+        VehicleType.AUTO to rootView.findViewById<View>(R.id.btnVehicleAuto),
+        VehicleType.ERIKSHA to rootView.findViewById<View>(R.id.btnVehicleEriksha),
+        VehicleType.TAXI to rootView.findViewById<View>(R.id.btnVehicleTaxi),
+        VehicleType.CAR to rootView.findViewById<View>(R.id.btnVehicleCar)
     )
 
     private var selectedVehicle: VehicleType? = null
@@ -203,12 +203,12 @@ object CrashFreePhotoDialog {
     ) {
         try {
             val inflater = LayoutInflater.from(context)
-            val dialogView = inflater.inflate(R.layout.dialog_rider_photo_safe, null, false)
+            val dialogView: View = inflater.inflate(R.layout.dialog_rider_photo_safe, null, false)
 
-            val tvTitle: TextView? = dialogView.findViewById(R.id.tvPhotoTitle)
-            val ivPhoto: ImageView? = dialogView.findViewById(R.id.ivRiderPhotoPreview)
-            val btnDownload: Button? = dialogView.findViewById(R.id.btnDownloadPhoto)
-            val btnClose: Button? = dialogView.findViewById(R.id.btnClosePhoto)
+            val tvTitle: TextView? = dialogView.findViewById<TextView>(R.id.tvPhotoTitle)
+            val ivPhoto: ImageView? = dialogView.findViewById<ImageView>(R.id.ivRiderPhotoPreview)
+            val btnDownload: Button? = dialogView.findViewById<Button>(R.id.btnDownloadPhoto)
+            val btnClose: Button? = dialogView.findViewById<Button>(R.id.btnClosePhoto)
 
             val safeName = riderName?.trim().takeUnless { it.isNullOrEmpty() } ?: "Rider"
             val safePhone = riderPhone?.trim().takeUnless { it.isNullOrEmpty() } ?: ""
@@ -225,10 +225,10 @@ object CrashFreePhotoDialog {
                 ivPhoto?.setImageResource(android.R.drawable.ic_menu_gallery)
             }
 
-            val dialog = AlertDialog.Builder(context)
+            val builder = AlertDialog.Builder(context)
                 .setView(dialogView)
                 .setCancelable(true)
-                .create()
+            val dialog: AlertDialog = builder.create()
 
             btnDownload?.setOnClickListener {
                 if (bitmap == null || bitmap.isRecycled) {
@@ -319,13 +319,13 @@ fun bindAdminRiderCard(
     cardView: View,
     rider: RiderProfileData
 ) {
-    val ivVehicle: ImageView? = cardView.findViewById(R.id.ivAdminRiderVehicleIcon)
-    val tvNamePhone: TextView? = cardView.findViewById(R.id.tvAdminRiderNamePhone)
-    val tvVehicleLabel: TextView? = cardView.findViewById(R.id.tvAdminRiderVehicleLabel)
-    val tvStatusLoc: TextView? = cardView.findViewById(R.id.tvAdminRiderStatusAndLoc)
-    val btnMap: Button? = cardView.findViewById(R.id.btnOpenGoogleMap)
-    val btnCall: Button? = cardView.findViewById(R.id.btnQuickCall)
-    val btnWhatsApp: Button? = cardView.findViewById(R.id.btnQuickWhatsApp)
+    val ivVehicle: ImageView? = cardView.findViewById<ImageView>(R.id.ivAdminRiderVehicleIcon)
+    val tvNamePhone: TextView? = cardView.findViewById<TextView>(R.id.tvAdminRiderNamePhone)
+    val tvVehicleLabel: TextView? = cardView.findViewById<TextView>(R.id.tvAdminRiderVehicleLabel)
+    val tvStatusLoc: TextView? = cardView.findViewById<TextView>(R.id.tvAdminRiderStatusAndLoc)
+    val btnMap: Button? = cardView.findViewById<Button>(R.id.btnOpenGoogleMap)
+    val btnCall: Button? = cardView.findViewById<Button>(R.id.btnQuickCall)
+    val btnWhatsApp: Button? = cardView.findViewById<Button>(R.id.btnQuickWhatsApp)
 
     val safeName = rider.name.trim().ifEmpty { "Unknown Rider" }
     val safePhone = rider.phone.trim().ifEmpty { "No Number" }
