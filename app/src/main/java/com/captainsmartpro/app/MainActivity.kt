@@ -77,7 +77,7 @@ data class RapidoRideEntry24h(
 
 data class GroupMediaMessage12h(
     val id: String,
-    val kind: String, // MESSAGE, AUDIO, LIVE_AUDIO, PHOTO, VIDEO
+    val kind: String, // MESSAGE, AUDIO, LIVE_AUDIO, PHOTO, VIDEO, CALL_REC
     val senderName: String,
     val contentOrTitle: String,
     val mediaUriString: String,
@@ -99,14 +99,13 @@ data class FleetRiderMember(
     val id: String,
     val name: String,
     val vehicle: String,
-    val online: Boolean,
-    val selfiePath: String
+    val online: Boolean
 )
 
 class MainActivity : ComponentActivity() {
 
     private val prefs: SharedPreferences by lazy {
-        getSharedPreferences("captain_smart_pro_master_prefs", Context.MODE_PRIVATE)
+        getSharedPreferences("captain_smart_pro_master_v4", Context.MODE_PRIVATE)
     }
 
     private var mediaRecorder: MediaRecorder? = null
@@ -419,7 +418,6 @@ class MainActivity : ComponentActivity() {
         val validRides = loadValid24hRides().filter { it.timestampMs >= now - twentyFourHoursMs }
         save24hRides(validRides)
 
-        // Reset daily earning/ride counters if older than 24 hours
         val lastDailyReset = prefs.getLong("daily_stats_reset_ms", now)
         if (now - lastDailyReset >= twentyFourHoursMs) {
             prefs.edit()
@@ -531,7 +529,6 @@ private fun CaptainSmartProFullApp(
 ) {
     val context = LocalContext.current
 
-    // Admin login: password first; OTP + Wi-Fi name only if device is not yet trusted
     var isAdminMode by remember { mutableStateOf(false) }
     var showAdminLogin by remember { mutableStateOf(false) }
     var adminPass by remember { mutableStateOf("") }
@@ -540,7 +537,6 @@ private fun CaptainSmartProFullApp(
     var wifiNameInput by remember { mutableStateOf("") }
     var loginError by remember { mutableStateOf<String?>(null) }
 
-    // Mandatory front selfie verification on new account creation ("SPECIAL RIDER" + 3D camera icon)
     var accountVerified by remember { mutableStateOf(prefs.getBoolean("account_verified", true)) }
     var regName by remember { mutableStateOf("") }
     var regPhone by remember { mutableStateOf("") }
@@ -558,22 +554,20 @@ private fun CaptainSmartProFullApp(
     val todayRides by remember { mutableIntStateOf(prefs.getInt("today_rides", 12)) }
     val todayEarning by remember { mutableIntStateOf(prefs.getInt("today_earning", 840)) }
 
-    // Fleet members (no mobile numbers exposed to riders; online/offline status filterable)
     val fleetMembers = remember {
         mutableStateListOf(
-            FleetRiderMember("1", "Rahul Roy", "Bike", true, selfieSavedPath),
-            FleetRiderMember("2", "sarathy", "Scooty", true, ""),
-            FleetRiderMember("3", "Bikash", "Bike", false, ""),
-            FleetRiderMember("4", "Dev", "Auto", true, ""),
-            FleetRiderMember("5", "Amit", "Bike", false, ""),
-            FleetRiderMember("6", "Joy", "Scooty", true, "")
+            FleetRiderMember("1", "Rahul Roy", "Bike", true),
+            FleetRiderMember("2", "sarathy", "Scooty", true),
+            FleetRiderMember("3", "Bikash", "Bike", false),
+            FleetRiderMember("4", "Dev", "Auto", true),
+            FleetRiderMember("5", "Amit", "Bike", false),
+            FleetRiderMember("6", "Joy", "Scooty", true)
         )
     }
     var showOnlineMembersTab by remember { mutableStateOf(true) }
     var allRidersCanChat by remember { mutableStateOf(prefs.getBoolean("all_riders_can_chat", true)) }
     var adminGroupCallLive by remember { mutableStateOf(false) }
 
-    // Rapido rules (AI Help & Open Ride Mode removed)
     var rapidoAutoAccept by remember { mutableStateOf(prefs.getBoolean("rapido_auto_accept", false)) }
     var shareLiveLocation by remember { mutableStateOf(prefs.getBoolean("share_live_location", false)) }
     var shareFamilyLocation by remember { mutableStateOf(prefs.getBoolean("share_family_location", false)) }
@@ -589,16 +583,13 @@ private fun CaptainSmartProFullApp(
     var onlyRapidoOn by remember { mutableStateOf(prefs.getBoolean("only_rapido_on", true)) }
     var playSoundTts by remember { mutableStateOf(prefs.getBoolean("play_sound_tts", true)) }
 
-    // Language (Default: English; options: English, Hindi, Assamese)
     var selectedLanguage by remember {
         mutableStateOf(prefs.getString("app_language", "English") ?: "English")
     }
 
-    // Small closable promo video ad on rider home page (audio ON/OFF + X close)
     var showVideoAd by remember { mutableStateOf(true) }
     var adAudioOn by remember { mutableStateOf(true) }
 
-    // Call & recording state
     var callModeOnline by remember { mutableStateOf(true) }
     var callRinging by remember { mutableStateOf(false) }
     var callConnected by remember { mutableStateOf(false) }
@@ -610,11 +601,9 @@ private fun CaptainSmartProFullApp(
     var callPeer by remember { mutableStateOf("Rahul Roy") }
     var hideAdminNumberOnRiderCall by remember { mutableStateOf(true) }
 
-    // Live data speed shown during calls or when rider sends media/recording
     var currentSpeedText by remember { mutableStateOf("0 KB/s") }
     var riderSendingMedia by remember { mutableStateOf(false) }
 
-    // Full-HD photo enlargement & download modal for Admin
     var enlargedPhotoItem by remember { mutableStateOf<GroupMediaMessage12h?>(null) }
 
     var chatInput by remember { mutableStateOf("") }
@@ -687,7 +676,6 @@ private fun CaptainSmartProFullApp(
     val redBtn = Color(0xFFC62828)
 
     if (!accountVerified && !isAdminMode) {
-        // New account creation with 3D Camera Icon, "SPECIAL RIDER" badge & mandatory front selfie
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -829,7 +817,6 @@ private fun CaptainSmartProFullApp(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    // Rider photo avatar (tapping opens Admin login/panel)
                     Box(
                         modifier = Modifier
                             .size(44.dp)
@@ -1013,7 +1000,6 @@ private fun CaptainSmartProFullApp(
                                         }
                                     )
                                 } else {
-                                    // Admin 3-dot menu (All Riders Message 30m removed; Group 3D, Gallery Photo Full-HD Download & Screen Cast included)
                                     DropdownMenuItem(
                                         text = { Text("👥 Captain Smart Pro Group (3D)", color = goldBright) },
                                         onClick = {
@@ -1062,7 +1048,6 @@ private fun CaptainSmartProFullApp(
                     }
                 }
 
-                // Validity badge on top-right
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1155,7 +1140,6 @@ private fun CaptainSmartProFullApp(
                     }
                 }
 
-                // Today's Rides, Today's Earning & All-Time Rides Accepted (24h auto-reset for daily stats)
                 Card(
                     colors = CardDefaults.cardColors(containerColor = cardDark),
                     border = BorderStroke(1.dp, goldBorder),
@@ -1181,7 +1165,6 @@ private fun CaptainSmartProFullApp(
                     }
                 }
 
-                // 2 Stat Cards
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1218,7 +1201,6 @@ private fun CaptainSmartProFullApp(
                     }
                 }
 
-                // Permissions & System Shortcuts
                 Card(
                     colors = CardDefaults.cardColors(containerColor = cardDark),
                     border = BorderStroke(1.dp, goldBorder),
@@ -1246,7 +1228,6 @@ private fun CaptainSmartProFullApp(
                     }
                 }
 
-                // Rapido Dispatcher Card + Live Location & Family Share
                 Card(
                     colors = CardDefaults.cardColors(containerColor = cardDark),
                     border = BorderStroke(1.5.dp, goldBorder),
@@ -1354,7 +1335,6 @@ private fun CaptainSmartProFullApp(
                     }
                 }
 
-                // Rider Ride Rules Card (AI Help & Open Ride Mode removed)
                 Card(
                     colors = CardDefaults.cardColors(containerColor = cardDark),
                     border = BorderStroke(1.5.dp, goldBorder),
@@ -1405,7 +1385,6 @@ private fun CaptainSmartProFullApp(
                     }
                 }
 
-                // Special Social Links on Rider Home
                 Card(
                     colors = CardDefaults.cardColors(containerColor = cardDark),
                     border = BorderStroke(1.dp, goldBorder),
@@ -1433,7 +1412,6 @@ private fun CaptainSmartProFullApp(
                     }
                 }
             } else {
-                // ADMIN PANEL: 3D Online/Offline Call, Payment Verification, Rider Counts, Earnings
                 Card(
                     colors = CardDefaults.cardColors(containerColor = cardDark),
                     border = BorderStroke(1.5.dp, goldBorder),
@@ -1518,7 +1496,6 @@ private fun CaptainSmartProFullApp(
                     }
                 }
 
-                // Subscription Payment Verification Queue
                 Card(
                     colors = CardDefaults.cardColors(containerColor = cardDark),
                     border = BorderStroke(1.5.dp, goldBorder),
@@ -1574,7 +1551,6 @@ private fun CaptainSmartProFullApp(
                     }
                 }
 
-                // Total Riders, Online & Offline Riders
                 val onlineCount = fleetMembers.count { it.online }
                 val offlineCount = fleetMembers.count { !it.online }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1583,7 +1559,6 @@ private fun CaptainSmartProFullApp(
                     StatCard("⚫ Offline", "$offlineCount", Modifier.weight(1f), cardDark, goldBorder, Color(0xFFFFB300))
                 }
 
-                // Total Earning & Today's Earning
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     StatCard("💰 Total Earning", "₹$allTimeEarning", Modifier.weight(1f), cardDark, goldBorder, goldBright)
                     StatCard("📊 Today's Earning", "₹$todayEarning", Modifier.weight(1f), cardDark, goldBorder, Color(0xFF4CAF50))
@@ -1592,7 +1567,6 @@ private fun CaptainSmartProFullApp(
         }
     }
 
-    // Admin login dialog (password first; OTP + Wi-Fi name only for new/unverified device)
     if (showAdminLogin) {
         AlertDialog(
             onDismissRequest = { showAdminLogin = false },
@@ -1659,7 +1633,6 @@ private fun CaptainSmartProFullApp(
         )
     }
 
-    // Full-HD photo enlargement & download dialog for Admin
     if (enlargedPhotoItem != null) {
         val photoObj = enlargedPhotoItem!!
         AlertDialog(
@@ -1720,7 +1693,6 @@ private fun CaptainSmartProFullApp(
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Mobile numbers hidden • Only name & photo shown", color = Color(0xFFCCCCCC), fontSize = 11.sp)
 
-                        // Admin group call host control (only Admin initiates; riders can join)
                         if (isAdminMode) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(
@@ -1773,7 +1745,6 @@ private fun CaptainSmartProFullApp(
                             ) { Text("📞 Join Admin Group Call", color = Color.White, fontSize = 11.sp) }
                         }
 
-                        // Online / Offline Rider Filter Tabs
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(
                                 onClick = { showOnlineMembersTab = true },
@@ -1812,7 +1783,6 @@ private fun CaptainSmartProFullApp(
                             }
                         }
 
-                        // Chat & Audio/Photo controls (12h auto-delete)
                         if (!isAdminMode && !allRidersCanChat) {
                             Text("Only Admin can send messages right now.", color = Color(0xFFFFB300), fontSize = 11.sp)
                         } else {
