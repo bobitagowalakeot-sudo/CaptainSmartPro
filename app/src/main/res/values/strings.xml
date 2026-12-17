@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Captain Smart Pro</string>
+    <string name="accessibility_service_desc">Captain Smart Pro auto-accepts matching rides and tracks 12-hour ride history.</string>
+</resources>
