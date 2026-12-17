@@ -15,24 +15,26 @@ import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.ValueEventListener
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.Locale
 import java.util.regex.Pattern
 
 class RideAutoAcceptService : AccessibilityService() {
 
     private val handler = Handler(Looper.getMainLooper())
-    private val db by lazy {
-        FirebaseDatabase.getInstance(CAPTAIN_SMART_PRO_DB_URL)
-    }
+    private val db by lazy { FirebaseDatabase.getInstance(CAPTAIN_SMART_PRO_DB_URL) }
 
     private var riderMobile: String = ""
     private var autoAcceptEnabled: Boolean = false
     private var openRideMode: Boolean = false
-    private var activePlatform: String = ACTIVE_RIDE_PLATFORM_DEFAULT
+    private var onlyRapido: Boolean = true
+    private var activePlatform: String = "Rapido"
 
-    private var pickupFilterOn: Boolean = false
+    private var pickupFilterOn: Boolean = true
     private var maxPickupKm: Double = 1.0
 
-    private var dropFilterOn: Boolean = false
+    private var dropFilterOn: Boolean = true
     private var maxDropKm: Double = 4.0
 
     private var minFareFilterOn: Boolean = true
@@ -59,54 +61,49 @@ class RideAutoAcceptService : AccessibilityService() {
     }
 
     private fun loadPrefsAndSyncConfig() {
-        val prefs = getSharedPreferences("captain_swan_prefs", MODE_PRIVATE)
-        riderMobile = prefs.getString("rider_mobile", "") ?: ""
+        val prefs = getSharedPreferences("captain_smart_pro_prefs", MODE_PRIVATE)
+        riderMobile = prefs.getString("rider_phone", "") ?: ""
         autoAcceptEnabled = prefs.getBoolean("auto_accept_enabled", false)
         openRideMode = prefs.getBoolean("open_ride_mode", false)
-        activePlatform = prefs.getString("active_platform", ACTIVE_RIDE_PLATFORM_DEFAULT)
-            ?.takeIf { it.isNotBlank() } ?: ACTIVE_RIDE_PLATFORM_DEFAULT
+        onlyRapido = prefs.getBoolean("only_rapido", true)
+        activePlatform = prefs.getString("platform_option", "Rapido")?.ifBlank { "Rapido" } ?: "Rapido"
 
-        pickupFilterOn = prefs.getBoolean("pickup_filter_on", false)
-        maxPickupKm = prefs.getFloat("max_pickup_km", 1.0f).toDouble()
+        pickupFilterOn = true
+        maxPickupKm = prefs.getString("pickup_filter_km", "1.0")?.toDoubleOrNull() ?: 1.0
 
-        dropFilterOn = prefs.getBoolean("drop_filter_on", false)
-        maxDropKm = prefs.getFloat("max_drop_km", 4.0f).toDouble()
+        dropFilterOn = true
+        maxDropKm = prefs.getString("drop_filter_km", "4.0")?.toDoubleOrNull() ?: 4.0
 
-        minFareFilterOn = prefs.getBoolean("min_fare_filter_on", true)
-        minFareAmount = prefs.getInt("min_fare_amount", 100)
+        minFareFilterOn = true
+        minFareAmount = prefs.getString("min_fare_filter", "100")?.toIntOrNull() ?: 100
 
-        if (riderMobile.isNotBlank()) {
-            val riderRef = db.reference.child("riders").child(riderMobile)
-            riderRef.child("rules")
+        val cleanKey = riderMobile.filter { it.isDigit() }
+        if (cleanKey.isNotEmpty()) {
+            db.reference.child("riders").child(cleanKey).child("rules")
                 .addListenerForSingleValueEvent(object : ValueEventListener {
                     override fun onDataChange(snapshot: DataSnapshot) {
                         if (!snapshot.exists()) return
                         autoAcceptEnabled = snapshot.child("autoAccept").getValue(Boolean::class.java) ?: autoAcceptEnabled
                         openRideMode = snapshot.child("openRideMode").getValue(Boolean::class.java) ?: openRideMode
-                        activePlatform = snapshot.child("activePlatform").getValue(String::class.java)
-                            ?.takeIf { it.isNotBlank() } ?: activePlatform
+                        onlyRapido = snapshot.child("onlyRapido").getValue(Boolean::class.java) ?: onlyRapido
                         pickupFilterOn = snapshot.child("pickupFilterOn").getValue(Boolean::class.java) ?: pickupFilterOn
-                        maxPickupKm = snapshot.child("maxPickupKm").getValue(Double::class.java) ?: maxPickupKm
+                        maxPickupKm = snapshot.child("pickupFilterKm").getValue(String::class.java)?.toDoubleOrNull()
+                            ?: snapshot.child("maxPickupKm").getValue(Double::class.java)
+                            ?: maxPickupKm
                         dropFilterOn = snapshot.child("dropFilterOn").getValue(Boolean::class.java) ?: dropFilterOn
-                        maxDropKm = snapshot.child("maxDropKm").getValue(Double::class.java) ?: maxDropKm
+                        maxDropKm = snapshot.child("dropFilterKm").getValue(String::class.java)?.toDoubleOrNull()
+                            ?: snapshot.child("maxDropKm").getValue(Double::class.java)
+                            ?: maxDropKm
                         minFareFilterOn = snapshot.child("minFareFilterOn").getValue(Boolean::class.java) ?: minFareFilterOn
-                        minFareAmount = snapshot.child("minFareAmount").getValue(Int::class.java) ?: minFareAmount
+                        minFareAmount = snapshot.child("minFareFilter").getValue(String::class.java)?.toIntOrNull()
+                            ?: snapshot.child("minFareAmount").getValue(Int::class.java)
+                            ?: minFareAmount
                     }
 
                     override fun onCancelled(error: DatabaseError) {
                         Log.w(TAG, "Rule sync skipped: ${error.message}")
                     }
                 })
-
-            riderRef.child("liveActivity12h").setValue(
-                mapOf(
-                    "platform" to activePlatform,
-                    "supportedPlatforms" to SUPPORTED_RIDE_PLATFORMS,
-                    "autoAcceptEnabled" to autoAcceptEnabled,
-                    "updatedAt" to System.currentTimeMillis(),
-                    "expiresAt" to (System.currentTimeMillis() + TWELVE_HOURS_MS)
-                )
-            )
         }
     }
 
@@ -117,7 +114,11 @@ class RideAutoAcceptService : AccessibilityService() {
         lastEventTime = now
 
         if (!autoAcceptEnabled) return
-        if (event.packageName?.toString() == packageName) return
+        val eventPkg = event.packageName?.toString().orEmpty()
+        if (eventPkg == packageName) return
+        if (onlyRapido && eventPkg.isNotEmpty() && !eventPkg.contains("rapido", ignoreCase = true)) {
+            return
+        }
 
         val root = rootInActiveWindow ?: return
         try {
@@ -152,18 +153,23 @@ class RideAutoAcceptService : AccessibilityService() {
             if (minFareFilterOn && fare != null && fare < minFareAmount) return
         }
 
-        val signature = "${activePlatform}_${fare ?: 0}_${pickupKm ?: 0.0}_${dropKm ?: 0.0}_${routeInfo.take(40)}"
+        val signature = "${fare ?: 0}_${pickupKm ?: 0.0}_${dropKm ?: 0.0}_${routeInfo.take(40)}"
         if (signature == lastAcceptedSignature && (now - lastAcceptedAt) < 4000L) return
 
         val clicked = performNodeClick(acceptNode!!)
         if (clicked) {
             lastAcceptedSignature = signature
             lastAcceptedAt = now
+            val parts = routeInfo.split(" -> ")
+            val pickupPlace = parts.firstOrNull()?.takeIf { it.isNotBlank() } ?: "Pickup"
+            val dropPlace = parts.drop(1).joinToString(" -> ").takeIf { it.isNotBlank() } ?: combinedText.take(80)
             recordAcceptedRide12h(
                 acceptedAt = now,
                 fare = fare ?: 0,
                 pickupKm = pickupKm ?: 0.0,
                 dropKm = dropKm ?: 0.0,
+                pickupPlace = pickupPlace,
+                dropPlace = dropPlace,
                 routeSummary = routeInfo.ifBlank { combinedText.take(120) }
             )
         }
@@ -188,7 +194,7 @@ class RideAutoAcceptService : AccessibilityService() {
     }
 
     private fun isAcceptButtonLabel(label: String): Boolean {
-        val lower = label.lowercase()
+        val lower = label.lowercase(Locale.US)
         return lower.contains("accept") ||
             lower.contains("book") ||
             lower.contains("confirm") ||
@@ -267,18 +273,56 @@ class RideAutoAcceptService : AccessibilityService() {
         fare: Int,
         pickupKm: Double,
         dropKm: Double,
+        pickupPlace: String,
+        dropPlace: String,
         routeSummary: String
     ) {
-        if (riderMobile.isBlank()) return
-
         val expiryAt = acceptedAt + TWELVE_HOURS_MS
-        val historyRef = db.reference.child("ride_history_12h").child(riderMobile)
+        val prefs = getSharedPreferences("captain_smart_pro_prefs", MODE_PRIVATE)
 
+        // Update local 12h ride list & totals for MainActivity History & Dashboard
+        val existingArr = try {
+            JSONArray(prefs.getString("rides_12h_json", "[]") ?: "[]")
+        } catch (_: Exception) {
+            JSONArray()
+        }
+        val keptArr = JSONArray()
+        for (i in 0 until existingArr.length()) {
+            val obj = existingArr.optJSONObject(i) ?: continue
+            if (obj.optLong("expiresAt", 0L) > acceptedAt) {
+                keptArr.put(obj)
+            }
+        }
+        keptArr.put(
+            JSONObject().apply {
+                put("fareRs", fare)
+                put("pickupKm", pickupKm)
+                put("dropKm", dropKm)
+                put("pickupPlace", pickupPlace)
+                put("dropPlace", dropPlace)
+                put("acceptedAt", acceptedAt)
+                put("expiresAt", expiryAt)
+            }
+        )
+        val prevCount = prefs.getInt("rides_accepted_count", 0)
+        val prevEarn = prefs.getInt("total_earning_amount", 0)
+        prefs.edit()
+            .putString("rides_12h_json", keptArr.toString())
+            .putInt("rides_accepted_count", prevCount + 1)
+            .putInt("total_earning_amount", prevEarn + fare)
+            .apply()
+
+        val cleanKey = riderMobile.filter { it.isDigit() }
+        if (cleanKey.isEmpty()) return
+
+        val historyRef = db.reference.child("ride_history_12h").child(cleanKey)
         val ridePayload = mapOf(
             "platform" to activePlatform,
             "amount" to fare,
             "pickupKm" to pickupKm,
             "dropKm" to dropKm,
+            "pickupPlace" to pickupPlace,
+            "dropPlace" to dropPlace,
             "route" to routeSummary,
             "acceptedAt" to acceptedAt,
             "expiresAt" to expiryAt
