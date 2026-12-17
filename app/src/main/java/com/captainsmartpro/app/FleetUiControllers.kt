@@ -134,11 +134,11 @@ class VehicleSelectorController(
     private val optionMap: Map<VehicleType, View?> = mapOf(
         VehicleType.BIKE to findViewByName(rootView, "btnVehicleBike"),
         VehicleType.SCOOTY to findViewByName(rootView, "btnVehicleScooty"),
-        VehicleType.EV_SCOOTY to findViewById<View>(rootView.resources.getIdentifier("btnVehicleEvScooty", "id", rootView.context.packageName)),
-        VehicleType.AUTO to rootView.findViewById<View>(rootView.resources.getIdentifier("btnVehicleAuto", "id", rootView.context.packageName)),
-        VehicleType.ERIKSHA to rootView.findViewById<View>(rootView.resources.getIdentifier("btnVehicleEriksha", "id", rootView.context.packageName)),
-        VehicleType.TAXI to rootView.findViewById<View>(rootView.resources.getIdentifier("btnVehicleTaxi", "id", rootView.context.packageName)),
-        VehicleType.CAR to rootView.findViewById<View>(rootView.resources.getIdentifier("btnVehicleCar", "id", rootView.context.packageName))
+        VehicleType.EV_SCOOTY to findViewByName(rootView, "btnVehicleEvScooty"),
+        VehicleType.AUTO to findViewByName(rootView, "btnVehicleAuto"),
+        VehicleType.ERIKSHA to findViewByName(rootView, "btnVehicleEriksha"),
+        VehicleType.TAXI to findViewByName(rootView, "btnVehicleTaxi"),
+        VehicleType.CAR to findViewByName(rootView, "btnVehicleCar")
     )
 
     private var selectedVehicle: VehicleType? = null
