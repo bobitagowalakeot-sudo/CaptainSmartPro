@@ -22,7 +22,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
-import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -41,7 +40,6 @@ import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.ValueEventListener
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.TimeUnit
@@ -236,7 +234,7 @@ class MainActivity : AppCompatActivity() {
     private fun buildScreenLayout() {
         val rootScroll = ScrollView(this).apply {
             setBackgroundColor(Color.parseColor("#0D1117"))
-            fillViewport = true
+            isFillViewport = true
         }
 
         val container = LinearLayout(this).apply {
@@ -260,7 +258,6 @@ class MainActivity : AppCompatActivity() {
         }
         container.addView(tvHeaderStatus)
 
-        // Mode switcher row (Rider vs Admin)
         val modeRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -285,7 +282,6 @@ class MainActivity : AppCompatActivity() {
         modeRow.addView(btnAdminMode, lpRight)
         container.addView(modeRow)
 
-        // Platform selector row (Rapido active, Ola & Uber ready)
         val tvPlatformLabel = TextView(this).apply {
             text = "Ride Platform (Rapido Active • Ola & Uber Ready):"
             setTextColor(Color.parseColor("#E6EDF3"))
@@ -321,7 +317,6 @@ class MainActivity : AppCompatActivity() {
         platformScroll.addView(platformRow)
         container.addView(platformScroll)
 
-        // Summary & telemetry card
         tvRiderSummary = TextView(this).apply {
             setTextColor(Color.parseColor("#E6EDF3"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
@@ -352,7 +347,6 @@ class MainActivity : AppCompatActivity() {
         }
         container.addView(tvLiveTelemetry)
 
-        // Rider panel section
         riderSectionContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(12), 0, 0)
@@ -360,7 +354,6 @@ class MainActivity : AppCompatActivity() {
         buildRiderPanel(riderSectionContainer)
         container.addView(riderSectionContainer)
 
-        // Admin panel section
         adminSectionContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(12), 0, 0)
@@ -368,7 +361,6 @@ class MainActivity : AppCompatActivity() {
         buildAdminPanel(adminSectionContainer)
         container.addView(adminSectionContainer)
 
-        // 12-hour history & log section
         val tvHistoryTitle = TextView(this).apply {
             text = "12-Hour Auto-Expiring Activity & Rides:"
             setTextColor(Color.parseColor("#FFD54F"))
@@ -456,7 +448,6 @@ class MainActivity : AppCompatActivity() {
         rowOnlineLoc.addView(btnOpenMap, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(6) })
         target.addView(rowOnlineLoc)
 
-        // Voice recorder (up to 2 minutes) & Live Voice Call
         tvVoiceTimer = TextView(this).apply {
             text = "Voice Recorder (Max 2m): 00:00"
             setTextColor(Color.parseColor("#FFA657"))
@@ -487,7 +478,6 @@ class MainActivity : AppCompatActivity() {
         rowVoice.addView(btnLiveVoiceCall, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(4) })
         target.addView(rowVoice)
 
-        // HD Photo & Payment Request & 3D Refer & Earn
         ivHdPreview = ImageView(this).apply {
             setBackgroundColor(Color.parseColor("#161B22"))
             scaleType = ImageView.ScaleType.CENTER_CROP
@@ -884,7 +874,6 @@ class MainActivity : AppCompatActivity() {
     private fun purgeExpired12HourRecords() {
         val now = System.currentTimeMillis()
 
-        // Clean expired local cached voice files older than 12h
         val voiceDir = File(cacheDir, "voice_12h")
         if (voiceDir.exists() && voiceDir.isDirectory) {
             voiceDir.listFiles()?.forEach { file ->
@@ -897,7 +886,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // Clean expired local history lines
         val raw = prefs.getString("history_12h_log", "") ?: ""
         val validLines = raw.split("\n").filter { line ->
             val parts = line.split("|")
@@ -906,7 +894,6 @@ class MainActivity : AppCompatActivity() {
         }
         prefs.edit().putString("history_12h_log", validLines.joinToString("\n")).apply()
 
-        // Clean expired remote screen share or location past 12h
         if (isRemoteScreenViewEnabled && remoteScreenRequestedAt > 0L && (now - remoteScreenRequestedAt) >= TWELVE_HOURS_MS) {
             isRemoteScreenViewEnabled = false
             remoteScreenRequestedAt = 0L
