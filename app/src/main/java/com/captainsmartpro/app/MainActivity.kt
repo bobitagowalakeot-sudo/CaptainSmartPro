@@ -817,7 +817,7 @@ class MainActivity : ComponentActivity() {
             )
         }
 
-                        "HISTORY_24H" -> {
+                                "HISTORY_24H" -> {
             AlertDialog(
                 onDismissRequest = { activeDialog = null },
                 containerColor = Color(0xFF18140F),
@@ -847,4 +847,5 @@ class MainActivity : ComponentActivity() {
                     TextButton(onClick = { activeDialog = null }) { Text("Close", color = goldBright) }
                 }
             )
-        }
+                                }
+                                
