@@ -188,39 +188,14 @@ class MainActivity : ComponentActivity() {
                 onOpenBattery = {
                     startActivity(Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS))
                 },
-                onPickHdMedia = {
-                    mediaPicker.launch(arrayOf("image/*", "video/*", "audio/*"))
-                },
                 onSaveSelfieHd = { bitmap -> saveSelfieHdToStorage(bitmap) },
-                onStartCallStatusBar = { label -> showCallOngoingNotification(label) },
-                onStopCallStatusBar = {
-                    stopRecorderSilent()
-                    val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                    nm.cancel(5001)
-                },
-                onToggleRecord = { startRec, kindTag, allowRiderDl ->
-                    if (startRec) startRecording(kindTag)
-                    else stopRecordingAndSave(groupFeedList, kindTag, allowRiderDl)
-                },
-                onSetSpeaker = { enabled ->
-                    val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-                    am.mode = AudioManager.MODE_IN_COMMUNICATION
-                    @Suppress("DEPRECATION")
-                    am.isSpeakerphoneOn = enabled
-                },
-                onSetMute = { muted ->
-                    val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-                    @Suppress("DEPRECATION")
-                    am.isMicrophoneMute = muted
-                },
                 onPurgeExpired = {
                     purge12hAnd24hData()
                     groupFeedList.clear()
                     groupFeedList.addAll(loadValid12hFeed())
                     rideHistory24hList.clear()
                     rideHistory24hList.addAll(loadValid24hRides())
-                },
-                onNotifyAlert = { title, msg -> sendAlertNotification(title, msg) }
+                }
             )
         }
     }
@@ -286,27 +261,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun showCallOngoingNotification(titleText: String) {
-        val intent = Intent(this, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val pi = PendingIntent.getActivity(
-            this,
-            5001,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val notif = NotificationCompat.Builder(this, "csp_call_active_channel")
-            .setSmallIcon(android.R.drawable.stat_sys_phone_call)
-            .setContentTitle(titleText)
-            .setContentText("Ongoing call in status bar • Tap to return")
-            .setOngoing(true)
-            .setContentIntent(pi)
-            .build()
-        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        nm.notify(5001, notif)
-    }
-
     private fun sendAlertNotification(title: String, body: String) {
         val intent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -326,87 +280,6 @@ class MainActivity : ComponentActivity() {
             .build()
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.notify((System.currentTimeMillis() % 7000 + 5200).toInt(), notif)
-    }
-
-    private fun startRecording(tag: String) {
-        try {
-            stopRecorderSilent()
-            val dir = File(
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC),
-                "CaptainSmartPro"
-            )
-            if (!dir.exists()) dir.mkdirs()
-            val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-            val outFile = File(dir, "CSP_${tag}_$stamp.m4a")
-            activeRecordingFile = outFile
-
-            val rec = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                MediaRecorder(this)
-            } else {
-                @Suppress("DEPRECATION")
-                MediaRecorder()
-            }
-            rec.setAudioSource(MediaRecorder.AudioSource.MIC)
-            rec.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-            rec.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-            rec.setOutputFile(outFile.absolutePath)
-            rec.prepare()
-            rec.start()
-            mediaRecorder = rec
-            Toast.makeText(this, "$tag recording started", Toast.LENGTH_SHORT).show()
-        } catch (e: Exception) {
-            Toast.makeText(this, "Recording error: ${e.message}", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    private fun stopRecorderSilent() {
-        try {
-            mediaRecorder?.stop()
-            mediaRecorder?.release()
-        } catch (_: Exception) {
-        } finally {
-            mediaRecorder = null
-        }
-    }
-
-    private fun stopRecordingAndSave(
-        feedList: MutableList<GroupMediaMessage12h>,
-        tag: String,
-        allowRiderDl: Boolean
-    ) {
-        stopRecorderSilent()
-        val file = activeRecordingFile
-        if (file != null && file.exists()) {
-            try {
-                val values = ContentValues().apply {
-                    put(MediaStore.Audio.Media.DISPLAY_NAME, file.name)
-                    put(MediaStore.Audio.Media.MIME_TYPE, "audio/mp4")
-                    put(MediaStore.Audio.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MUSIC}/CaptainSmartPro")
-                }
-                val uri = contentResolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values)
-                if (uri != null) {
-                    contentResolver.openOutputStream(uri)?.use { out ->
-                        file.inputStream().use { inp -> inp.copyTo(out) }
-                    }
-                    val sender = prefs.getString("rider_name", "Rahul Roy") ?: "Rahul Roy"
-                    val item = GroupMediaMessage12h(
-                        id = System.currentTimeMillis().toString(),
-                        kind = tag,
-                        senderName = sender,
-                        contentOrTitle = file.name,
-                        mediaUriString = uri.toString(),
-                        createdAtMs = System.currentTimeMillis(),
-                        downloadAllowedForRider = allowRiderDl
-                    )
-                    feedList.add(0, item)
-                    save12hFeed(feedList)
-                }
-                Toast.makeText(this, "Recording saved (12h auto-delete)", Toast.LENGTH_SHORT).show()
-            } catch (_: Exception) {
-                Toast.makeText(this, "Saved locally", Toast.LENGTH_SHORT).show()
-            }
-        }
-        activeRecordingFile = null
     }
 
     private fun purge12hAnd24hData() {
@@ -437,15 +310,7 @@ class MainActivity : ComponentActivity() {
             if (p.size >= 7) {
                 val ts = p[5].toLongOrNull() ?: 0L
                 if (ts >= cutoff) {
-                    GroupMediaMessage12h(
-                        id = p[0],
-                        kind = p[1],
-                        senderName = p[2],
-                        contentOrTitle = p[3],
-                        mediaUriString = p[4],
-                        createdAtMs = ts,
-                        downloadAllowedForRider = p[6] == "1"
-                    )
+                    GroupMediaMessage12h(p[0], p[1], p[2], p[3], p[4], ts, p[6] == "1")
                 } else null
             } else null
         }
@@ -517,24 +382,14 @@ private fun CaptainSmartProFullApp(
     onOpenAccessibility: () -> Unit,
     onOpenOverlay: () -> Unit,
     onOpenBattery: () -> Unit,
-    onPickHdMedia: () -> Unit,
     onSaveSelfieHd: (Bitmap) -> String,
-    onStartCallStatusBar: (String) -> Unit,
-    onStopCallStatusBar: () -> Unit,
-    onToggleRecord: (Boolean, String, Boolean) -> Unit,
-    onSetSpeaker: (Boolean) -> Unit,
-    onSetMute: (Boolean) -> Unit,
-    onPurgeExpired: () -> Unit,
-    onNotifyAlert: (String, String) -> Unit
+    onPurgeExpired: () -> Unit
 ) {
     val context = LocalContext.current
 
     var isAdminMode by remember { mutableStateOf(false) }
     var showAdminLogin by remember { mutableStateOf(false) }
     var adminPass by remember { mutableStateOf("") }
-    var askNewDeviceAuth by remember { mutableStateOf(false) }
-    var otpInput by remember { mutableStateOf("") }
-    var wifiNameInput by remember { mutableStateOf("") }
     var loginError by remember { mutableStateOf<String?>(null) }
 
     var accountVerified by remember { mutableStateOf(prefs.getBoolean("account_verified", true)) }
@@ -542,7 +397,6 @@ private fun CaptainSmartProFullApp(
     var regPhone by remember { mutableStateOf("") }
     var regVehicle by remember { mutableStateOf("Bike") }
     var selfieBitmap by remember { mutableStateOf<Bitmap?>(null) }
-    var selfieSavedPath by remember { mutableStateOf(prefs.getString("rider_selfie_hd_path", "") ?: "") }
     var regError by remember { mutableStateOf<String?>(null) }
 
     val riderName = prefs.getString("rider_name", "Rahul Roy") ?: "Rahul Roy"
@@ -550,29 +404,9 @@ private fun CaptainSmartProFullApp(
     val riderVehicle = prefs.getString("rider_vehicle", "Bike") ?: "Bike"
     var daysLeft by remember { mutableIntStateOf(prefs.getInt("days_left", 26678)) }
     val allTimeRides by remember { mutableIntStateOf(prefs.getInt("all_time_rides", 4807)) }
-    val allTimeEarning by remember { mutableIntStateOf(prefs.getInt("all_time_earning", 1060)) }
-    val todayRides by remember { mutableIntStateOf(prefs.getInt("today_rides", 12)) }
     val todayEarning by remember { mutableIntStateOf(prefs.getInt("today_earning", 840)) }
 
-    val fleetMembers = remember {
-        mutableStateListOf(
-            FleetRiderMember("1", "Rahul Roy", "Bike", true),
-            FleetRiderMember("2", "sarathy", "Scooty", true),
-            FleetRiderMember("3", "Bikash", "Bike", false),
-            FleetRiderMember("4", "Dev", "Auto", true),
-            FleetRiderMember("5", "Amit", "Bike", false),
-            FleetRiderMember("6", "Joy", "Scooty", true)
-        )
-    }
-    var showOnlineMembersTab by remember { mutableStateOf(true) }
-    var allRidersCanChat by remember { mutableStateOf(prefs.getBoolean("all_riders_can_chat", true)) }
-    var adminGroupCallLive by remember { mutableStateOf(false) }
-
     var rapidoAutoAccept by remember { mutableStateOf(prefs.getBoolean("rapido_auto_accept", false)) }
-    var shareLiveLocation by remember { mutableStateOf(prefs.getBoolean("share_live_location", false)) }
-    var shareFamilyLocation by remember { mutableStateOf(prefs.getBoolean("share_family_location", false)) }
-    var parcelMode by remember { mutableStateOf(prefs.getBoolean("parcel_mode", false)) }
-
     var pickupKm by remember { mutableStateOf(prefs.getString("pickup_km", "1.0") ?: "1.0") }
     var dropKm by remember { mutableStateOf(prefs.getString("drop_km", "4.0") ?: "4.0") }
     var minFare by remember { mutableStateOf(prefs.getString("min_fare", "100") ?: "100") }
@@ -589,22 +423,6 @@ private fun CaptainSmartProFullApp(
 
     var showVideoAd by remember { mutableStateOf(true) }
     var adAudioOn by remember { mutableStateOf(true) }
-
-    var callModeOnline by remember { mutableStateOf(true) }
-    var callRinging by remember { mutableStateOf(false) }
-    var callConnected by remember { mutableStateOf(false) }
-    var callSec by remember { mutableIntStateOf(0) }
-    var speakerOn by remember { mutableStateOf(true) }
-    var micMuted by remember { mutableStateOf(false) }
-    var recordingCall by remember { mutableStateOf(false) }
-    var liveRecordingActive by remember { mutableStateOf(false) }
-    var callPeer by remember { mutableStateOf("Rahul Roy") }
-    var hideAdminNumberOnRiderCall by remember { mutableStateOf(true) }
-
-    var currentSpeedText by remember { mutableStateOf("0 KB/s") }
-    var riderSendingMedia by remember { mutableStateOf(false) }
-    var enlargedPhotoItem by remember { mutableStateOf<GroupMediaMessage12h?>(null) }
-
     var chatInput by remember { mutableStateOf("") }
     var menuExpanded by remember { mutableStateOf(false) }
     var activeDialog by remember { mutableStateOf<String?>(null) }
@@ -615,12 +433,11 @@ private fun CaptainSmartProFullApp(
         if (bmp != null) {
             selfieBitmap = bmp
             val saved = onSaveSelfieHd(bmp)
-            selfieSavedPath = saved
             prefs.edit().putString("rider_selfie_hd_path", saved).apply()
             regError = null
-            Toast.makeText(context, "SPECIAL RIDER HD selfie saved", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "HD selfie saved", Toast.LENGTH_SHORT).show()
         } else {
-            regError = "Live front-camera selfie is required to create account"
+            regError = "Live front-camera selfie is required"
         }
     }
 
@@ -642,25 +459,6 @@ private fun CaptainSmartProFullApp(
         }
     }
 
-    LaunchedEffect(callConnected) {
-        while (callConnected) {
-            delay(1000L)
-            callSec += 1
-        }
-    }
-
-    LaunchedEffect(callRinging, callConnected, riderSendingMedia, liveRecordingActive) {
-        var lastBytes = TrafficStats.getTotalRxBytes() + TrafficStats.getTotalTxBytes()
-        while (callRinging || callConnected || riderSendingMedia || liveRecordingActive) {
-            delay(1000L)
-            val nowBytes = TrafficStats.getTotalRxBytes() + TrafficStats.getTotalTxBytes()
-            val diffBytes = (nowBytes - lastBytes).coerceAtLeast(0L)
-            lastBytes = nowBytes
-            currentSpeedText = formatSpeed(diffBytes)
-        }
-        currentSpeedText = "0 KB/s"
-    }
-
     val accEnabled = isAccessibilityActive(context)
     val overlayEnabled = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
         Settings.canDrawOverlays(context)
@@ -672,7 +470,6 @@ private fun CaptainSmartProFullApp(
     val goldBorder = Color(0xFFD4A024)
     val goldBright = Color(0xFFF3C442)
     val greenBtn = Color(0xFF2E7D32)
-    val redBtn = Color(0xFFC62828)
 
     if (!accountVerified && !isAdminMode) {
         Column(
@@ -751,9 +548,6 @@ private fun CaptainSmartProFullApp(
                                     isAdminMode = false
                                 } else {
                                     adminPass = ""
-                                    otpInput = ""
-                                    wifiNameInput = ""
-                                    askNewDeviceAuth = false
                                     loginError = null
                                     showAdminLogin = true
                                 }
@@ -1094,12 +888,6 @@ private fun FilterSwitchRow(label: String, checked: Boolean, onCheckedChange: (B
 }
 
 private fun containsPhoneNumber(text: String): Boolean = text.filter { it.isDigit() }.length >= 7
-
-private fun formatSpeed(bytesPerSec: Long): String =
-    if (bytesPerSec >= 1024L * 1024L) String.format(Locale.US, "%.1f Mbps", bytesPerSec / (1024f * 1024f))
-    else "${bytesPerSec / 1024L} KB/s"
-
-private fun formatDuration(sec: Int): String = String.format(Locale.US, "%02d:%02d", sec / 60, sec % 60)
 
 private fun isAccessibilityActive(context: Context): Boolean = try {
     val enabled = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: ""
