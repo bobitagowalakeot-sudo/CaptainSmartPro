@@ -817,7 +817,7 @@ class MainActivity : ComponentActivity() {
             )
         }
 
-                                "HISTORY_24H" -> {
+                                        "HISTORY_24H" -> {
             AlertDialog(
                 onDismissRequest = { activeDialog = null },
                 containerColor = Color(0xFF18140F),
@@ -828,10 +828,7 @@ class MainActivity : ComponentActivity() {
                     } else {
                         LazyColumn(modifier = Modifier.heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(rideHistory24hList) { r ->
-                                Card(
-                                    colors = CardDefaults.cardColors(containerColor = Color(0xFF241E14)),
-                                    border = BorderStroke(1.dp, goldBorder)
-                                ) {
+                                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF241E14)), border = BorderStroke(1.dp, goldBorder)) {
                                     Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                         Text("Amount: ${r.amount}", color = Color(0xFF4CAF50), fontWeight = FontWeight.Bold, fontSize = 13.sp)
                                         Text("Pickup Km: ${r.pickupKm} • Drop Km: ${r.dropKm}", color = goldBright, fontSize = 12.sp)
@@ -843,9 +840,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 },
-                confirmButton = {
-                    TextButton(onClick = { activeDialog = null }) { Text("Close", color = goldBright) }
-                }
+                confirmButton = { TextButton(onClick = { activeDialog = null }) { Text("Close", color = goldBright) } }
             )
-                                }
-                                
+                                        }
+                                        
