@@ -779,16 +779,48 @@ private fun CaptainSmartProFullApp(
 }
 
 @Composable
-private fun StatCard(label: String, value: String, modifier: Modifier, cardBg: Color, border: Color, valueColor: Color) {
-    Card(colors = CardDefaults.cardColors(containerColor = cardBg), border = BorderStroke(1.dp, border), modifier = modifier) {
+private fun StatCard(
+    label: String,
+    value: String,
+    modifier: Modifier,
+    cardBg: Color,
+    border: Color,
+    valueColor: Color
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = cardBg),
+        border = BorderStroke(1.dp, border),
+        shape = RoundedCornerShape(12.dp),
+        modifier = modifier
+    ) {
         Column(modifier = Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(label, color = Color.White, fontSize = 11.sp)
+            Text(label, color = Color.White, fontSize = 11.sp, maxLines = 1)
             Text(value, color = valueColor, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
         }
     }
 }
 
 @Composable
-private fun ActionPill(text: String, modifier: Modifier, borderColor: Color, bgOverride: Color?, onClick: () -> Unit) {
+private fun ActionPill(
+    text: String,
+    modifier: Modifier,
+    borderColor: Color,
+    bgOverride: Color?,
+    onClick: () -> Unit
+) {
     Box(
-        modif
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .shadow(6.dp, RoundedCornerShape(10.dp))
+            .background(
+                if (bgOverride != null) Brush.verticalGradient(listOf(bgOverride, bgOverride))
+                else Brush.verticalGradient(listOf(Color(0xFF282012), Color(0xFF151109)))
+            )
+            .border(1.dp, borderColor, RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(text = text, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 2)
+    }
+}
