@@ -983,8 +983,6 @@ private fun FilterSwitchRow(
             singleLine = true,
             modifier = Modifier.width(72.dp).height(48.dp)
         )
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
-    }
 }
 
 @Composable
