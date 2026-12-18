@@ -11,9 +11,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.Bitmap
-import android.media.AudioManager
-import android.media.MediaRecorder
-import android.net.TrafficStats
 import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
@@ -58,11 +55,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationCompat
-import kotlinx.coroutines.delay
 import java.io.File
 import java.io.FileOutputStream
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 
 data class RapidoRideEntry24h(
@@ -95,21 +89,11 @@ data class PaymentVerifyItem(
     val createdAtMs: Long
 )
 
-data class FleetRiderMember(
-    val id: String,
-    val name: String,
-    val vehicle: String,
-    val online: Boolean
-)
-
 class MainActivity : ComponentActivity() {
 
     private val prefs: SharedPreferences by lazy {
         getSharedPreferences("captain_smart_pro_master_v5", Context.MODE_PRIVATE)
     }
-
-    private var mediaRecorder: MediaRecorder? = null
-    private var activeRecordingFile: File? = null
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -130,41 +114,6 @@ class MainActivity : ComponentActivity() {
         }
         val paymentQueue = mutableStateListOf<PaymentVerifyItem>().apply {
             addAll(loadPaymentQueue())
-        }
-
-        val mediaPicker = registerForActivityResult(
-            ActivityResultContracts.OpenDocument()
-        ) { uri: Uri? ->
-            if (uri != null) {
-                try {
-                    contentResolver.takePersistableUriPermission(
-                        uri,
-                        Intent.FLAG_GRANT_READ_URI_PERMISSION
-                    )
-                } catch (_: Exception) {
-                }
-                val mime = contentResolver.getType(uri) ?: ""
-                val kind = when {
-                    mime.startsWith("video") -> "VIDEO"
-                    mime.startsWith("audio") -> "AUDIO"
-                    else -> "PHOTO"
-                }
-                val sender = prefs.getString("rider_name", "Rahul Roy") ?: "Rahul Roy"
-                val stamp = SimpleDateFormat("HHmmss", Locale.US).format(Date())
-                val item = GroupMediaMessage12h(
-                    id = System.currentTimeMillis().toString(),
-                    kind = kind,
-                    senderName = sender,
-                    contentOrTitle = "HD_${kind}_$stamp",
-                    mediaUriString = uri.toString(),
-                    createdAtMs = System.currentTimeMillis(),
-                    downloadAllowedForRider = false
-                )
-                groupFeedList.add(0, item)
-                save12hFeed(groupFeedList)
-                sendAlertNotification("New HD $kind in Group", "$sender sent ${item.contentOrTitle}")
-                Toast.makeText(this, "HD $kind shared (12h auto-delete)", Toast.LENGTH_SHORT).show()
-            }
         }
 
         setContent {
@@ -245,41 +194,14 @@ class MainActivity : ComponentActivity() {
 
     private fun createChannels() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val callCh = NotificationChannel(
-                "csp_call_active_channel",
-                "Captain Smart Pro Active Call",
-                NotificationManager.IMPORTANCE_HIGH
-            )
             val alertCh = NotificationChannel(
                 "csp_alert_channel",
                 "Captain Smart Pro Alerts",
                 NotificationManager.IMPORTANCE_HIGH
             )
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            nm.createNotificationChannel(callCh)
             nm.createNotificationChannel(alertCh)
         }
-    }
-
-    private fun sendAlertNotification(title: String, body: String) {
-        val intent = Intent(this, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val pi = PendingIntent.getActivity(
-            this,
-            (System.currentTimeMillis() % 70000 + 2000).toInt(),
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val notif = NotificationCompat.Builder(this, "csp_alert_channel")
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle(title)
-            .setContentText(body)
-            .setAutoCancel(true)
-            .setContentIntent(pi)
-            .build()
-        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        nm.notify((System.currentTimeMillis() % 7000 + 5200).toInt(), notif)
     }
 
     private fun purge12hAnd24hData() {
