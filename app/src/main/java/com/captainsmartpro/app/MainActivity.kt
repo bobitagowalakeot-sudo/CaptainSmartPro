@@ -814,6 +814,20 @@ private fun ActionPill(
             .shadow(6.dp, RoundedCornerShape(10.dp))
             .background(
                 if (bgOverride != null) Brush.verticalGradient(listOf(bgOverride, bgOverride))
+@Composable
+private fun ActionPill(
+    text: String,
+    modifier: Modifier,
+    borderColor: Color,
+    bgOverride: Color?,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .shadow(6.dp, RoundedCornerShape(10.dp))
+            .background(
+                if (bgOverride != null) Brush.verticalGradient(listOf(bgOverride, bgOverride))
                 else Brush.verticalGradient(listOf(Color(0xFF282012), Color(0xFF151109)))
             )
             .border(1.dp, borderColor, RoundedCornerShape(10.dp))
@@ -821,6 +835,101 @@ private fun ActionPill(
             .padding(horizontal = 6.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(text = text, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 2)
+        Text(
+            text = text,
+            color = Color.White,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 2
+        )
+    }
+}
+
+@Composable
+private fun FilterInputRow(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    borderColor: Color
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(Color(0xFF211B12))
+            .border(1.dp, borderColor.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(label, color = Color.White, fontSize = 12.sp, modifier = Modifier.weight(1.2f))
+        OutlinedTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = true,
+            modifier = Modifier.width(72.dp).height(48.dp)
+        )
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+private fun FilterSwitchRow(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    borderColor: Color
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(Color(0xFF211B12))
+            .border(1.dp, borderColor.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(label, color = Color.White, fontSize = 12.sp)
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+private fun containsPhoneNumber(text: String): Boolean {
+    val digitsOnly = text.filter { it.isDigit() }
+    return digitsOnly.length >= 7
+}
+
+private fun formatSpeed(bytesPerSec: Long): String {
+    return if (bytesPerSec >= 1024L * 1024L) {
+        String.format(Locale.US, "%.1f Mbps", bytesPerSec / (1024f * 1024f))
+    } else {
+        "${bytesPerSec / 1024L} KB/s"
+    }
+}
+
+private fun formatDuration(sec: Int): String =
+    String.format(Locale.US, "%02d:%02d", sec / 60, sec % 60)
+
+private fun isAccessibilityActive(context: Context): Boolean {
+    return try {
+        val enabled = Settings.Secure.getString(
+            context.contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ) ?: ""
+        enabled.contains(context.packageName, ignoreCase = true)
+    } catch (_: Exception) {
+        false
+    }
+}
+
+private fun getBatteryLevel(context: Context): Int {
+    return try {
+        val bm = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
+        bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).coerceIn(0, 100)
+    } catch (_: Exception) {
+        85
     }
 }
