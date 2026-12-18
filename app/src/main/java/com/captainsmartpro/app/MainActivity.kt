@@ -554,20 +554,6 @@ private fun CaptainSmartProFullApp(
     val todayRides by remember { mutableIntStateOf(prefs.getInt("today_rides", 12)) }
     val todayEarning by remember { mutableIntStateOf(prefs.getInt("today_earning", 840)) }
 
-    val fleetMembers = remember {
-        mutableStateListOf(
-            FleetRiderMember("1", "Rahul Roy", "Bike", true),
-            FleetRiderMember("2", "sarathy", "Scooty", true),
-            FleetRiderMember("3", "Bikash", "Bike", false),
-            FleetRiderMember("4", "Dev", "Auto", true),
-            FleetRiderMember("5", "Amit", "Bike", false),
-            FleetRiderMember("6", "Joy", "Scooty", true)
-        )
-    }
-    var showOnlineMembersTab by remember { mutableStateOf(true) }
-    var allRidersCanChat by remember { mutableStateOf(prefs.getBoolean("all_riders_can_chat", true)) }
-    var adminGroupCallLive by remember { mutableStateOf(false) }
-
     var rapidoAutoAccept by remember { mutableStateOf(prefs.getBoolean("rapido_auto_accept", false)) }
     var shareLiveLocation by remember { mutableStateOf(prefs.getBoolean("share_live_location", false)) }
     var shareFamilyLocation by remember { mutableStateOf(prefs.getBoolean("share_family_location", false)) }
@@ -594,12 +580,9 @@ private fun CaptainSmartProFullApp(
     var callRinging by remember { mutableStateOf(false) }
     var callConnected by remember { mutableStateOf(false) }
     var callSec by remember { mutableIntStateOf(0) }
-    var speakerOn by remember { mutableStateOf(true) }
-    var micMuted by remember { mutableStateOf(false) }
     var recordingCall by remember { mutableStateOf(false) }
     var liveRecordingActive by remember { mutableStateOf(false) }
     var callPeer by remember { mutableStateOf("Rahul Roy") }
-    var hideAdminNumberOnRiderCall by remember { mutableStateOf(true) }
 
     var currentSpeedText by remember { mutableStateOf("0 KB/s") }
     var riderSendingMedia by remember { mutableStateOf(false) }
