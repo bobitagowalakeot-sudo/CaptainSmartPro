@@ -31,6 +31,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -63,6 +64,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -95,11 +97,13 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
 import java.io.File
 import java.io.FileOutputStream
@@ -134,7 +138,7 @@ enum class AppScreen {
     HISTORY_12H,
     ADMIN_LOCK,
     ADMIN_DASHBOARD,
-    ADMIN_Riders,
+    ADMIN_RIDERS,
     ADMIN_BLOCKED,
     ADMIN_SUBSCRIBED,
     NOTIFICATIONS
@@ -581,16 +585,10 @@ private fun CaptainSmartProApp(
     var pendingMediaIsPhoto by remember { mutableStateOf(false) }
     var pendingMediaUri by remember { mutableStateOf<Uri?>(null) }
 
-    var pendingCallPeer by remember { mutableStateOf<String?>(null) }
-    var pendingCallIsAdmin by remember { mutableStateOf(false) }
-    var pendingCallOffline by remember { mutableStateOf(false) }
-
     fun startAudioCall(peer: String, isAdminSide: Boolean, offlineMode: Boolean = false) {
         val hasMic = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         if (!hasMic && !offlineMode) {
-            pendingCallPeer = peer
-            pendingCallIsAdmin = isAdminSide
-            pendingCallOffline = offlineMode
+            Toast.makeText(context, "Mic permission required", Toast.LENGTH_SHORT).show()
             return
         }
         callPeerName = peer
@@ -678,7 +676,7 @@ private fun CaptainSmartProApp(
 
     val isAdminScreen = screen == AppScreen.ADMIN_LOCK ||
         screen == AppScreen.ADMIN_DASHBOARD ||
-        screen == AppScreen.ADMIN_Riders ||
+        screen == AppScreen.ADMIN_RIDERS ||
         screen == AppScreen.ADMIN_BLOCKED ||
         screen == AppScreen.ADMIN_SUBSCRIBED
 
@@ -734,11 +732,7 @@ private fun CaptainSmartProApp(
                         shape = RoundedCornerShape(7.dp),
                         modifier = Modifier.clickable {
                             showMenu = false
-                            if (isAdminScreen) {
-                                screen = AppScreen.RIDER_HOME
-                            } else {
-                                screen = AppScreen.ADMIN_LOCK
-                            }
+                            screen = if (isAdminScreen) AppScreen.RIDER_HOME else AppScreen.ADMIN_LOCK
                         }
                     ) {
                         Row(
@@ -819,7 +813,7 @@ private fun CaptainSmartProApp(
                             MenuRow(Icons.Default.QrCode2, "Plans, Discounts, UPI & QR") { showMenu = false; showQrDialog = true }
                             MenuRow(Icons.Default.Link, "Social Media Links") { showMenu = false; showSocialEditDialog = true }
                             MenuRow(Icons.Default.CardGiftcard, "Refer & Earn Settings") { showMenu = false; showReferralDialog = true }
-                            MenuRow(Icons.Default.Info, "Free Trial Days") { showMenu = false; showTrialDialog = true }
+                            MenuRow(Icons.Default.Timer, "Free Trial Days") { showMenu = false; showTrialDialog = true }
                             MenuRow(Icons.Default.Edit, "Edit About Text") { showMenu = false; showAboutDialog = true }
                             MenuRow(Icons.Default.Language, "Language ($selectedLanguage)") { showMenu = false; showLangDialog = true }
                             MenuRow(Icons.Default.DirectionsBike, "Rider Panel") { showMenu = false; screen = AppScreen.RIDER_HOME }
@@ -988,7 +982,7 @@ private fun CaptainSmartProApp(
                                 if (!isRecordingAudio) {
                                     val hasMic = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
                                     if (!hasMic) {
-                                        pendingCallPeer = currentRider.name
+                                        Toast.makeText(context, "Mic permission required", Toast.LENGTH_SHORT).show()
                                     } else {
                                         runCatching {
                                             val outFile = File(context.cacheDir, "csp_rec_${System.currentTimeMillis()}.m4a")
@@ -1246,11 +1240,11 @@ private fun CaptainSmartProApp(
                         },
                         onOpenUpiQr = { showQrDialog = true },
                         onOpenLinks = { screen = AppScreen.RIDER_HOME },
-                        onOpenRiders = { riderFilterMode = it; screen = AppScreen.ADMIN_Riders },
+                        onOpenRiders = { riderFilterMode = it; screen = AppScreen.ADMIN_RIDERS },
                         onOpenSocial = { url -> runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } }
                     )
 
-                    AppScreen.ADMIN_Riders -> AdminRidersScreen(
+                    AppScreen.ADMIN_RIDERS -> AdminRidersScreen(
                         riders = riders,
                         filterMode = riderFilterMode,
                         query = riderSearchQuery,
@@ -1316,34 +1310,36 @@ private fun CaptainSmartProApp(
                     }
                 }
             } else {
-                AlertDialog(
-                    onDismissRequest = { callMinimized = true },
-                    containerColor = NavyPanel,
-                    title = { Text(peer, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp) },
-                    text = {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(callStatusText, color = GoldSoft, fontSize = 12.sp)
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                                Button(onClick = { callMuted = !callMuted; audioManager?.isMicrophoneMute = callMuted }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = if (callMuted) GoldAccent else NavyField, contentColor = if (callMuted) NavyBg else Color.White)) {
-                                    Text(if (callMuted) "Muted" else "Mute", fontSize = 11.sp)
-                                }
-                                Button(onClick = { callSpeakerOn = !callSpeakerOn }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = if (callSpeakerOn) GreenBtn else NavyField, contentColor = Color.White)) {
-                                    Text(if (callSpeakerOn) "Speaker ON" else "Earpiece", fontSize = 11.sp)
-                                }
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                                Button(onClick = { onPlayRing(false); callStatusText = "Connected (Live Audio)" }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = GreenBtn)) {
-                                    Text("Answer", fontSize = 11.sp)
-                                }
-                                Button(onClick = { endAudioCall(false) }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = RedBtn)) {
-                                    Text("Disconnect Call", fontSize = 11.sp)
-                                }
-                            }
-                            TextButton(onClick = { callMinimized = true }) { Text("Background / Use App During Call", color = GoldSoft, fontSize = 11.sp) }
+                Dialog(onDismissRequest = { callMinimized = true }) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(NavyPanel).border(2.dp, GoldAccent, RoundedCornerShape(18.dp)).padding(18.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(modifier = Modifier.size(64.dp).clip(CircleShape).background(GoldAccent.copy(alpha = 0.2f)).border(1.5.dp, GoldAccent, CircleShape), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.Call, contentDescription = null, tint = GoldAccent, modifier = Modifier.size(32.dp))
                         }
-                    },
-                    confirmButton = {}
-                )
+                        Text(peer, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                        Text(callStatusText, color = GoldSoft, fontSize = 12.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            Button(onClick = { callMuted = !callMuted; audioManager?.isMicrophoneMute = callMuted }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = if (callMuted) GoldAccent else NavyField, contentColor = if (callMuted) NavyBg else Color.White)) {
+                                Text(if (callMuted) "Muted" else "Mute", fontSize = 11.sp)
+                            }
+                            Button(onClick = { callSpeakerOn = !callSpeakerOn }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = if (callSpeakerOn) GreenBtn else NavyField, contentColor = Color.White)) {
+                                Text(if (callSpeakerOn) "Speaker ON" else "Earpiece", fontSize = 11.sp)
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            Button(onClick = { onPlayRing(false); callStatusText = "Connected (Live Audio)" }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = GreenBtn)) {
+                                Text("Answer", fontSize = 11.sp)
+                            }
+                            Button(onClick = { endAudioCall(false) }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = RedBtn)) {
+                                Text("Disconnect", fontSize = 11.sp)
+                            }
+                        }
+                        TextButton(onClick = { callMinimized = true }) { Text("Background / Use App During Call", color = GoldSoft, fontSize = 11.sp) }
+                    }
+                }
             }
         }
 
@@ -1380,7 +1376,7 @@ private fun CaptainSmartProApp(
                                     riders = riders.map { if (it.id == r.id) it.copy(validityDays = next, isApproved = next > 0) else it }
                                     prefs.edit().putInt("rider_${r.id}_days", next).apply()
                                     inspectRider = r.copy(validityDays = next)
-                                }, modifier = Modifier.weight(1f)) {
+                                }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(2.dp)) {
                                     Text(if (delta > 0) "+${delta}d" else "${delta}d", color = GoldSoft, fontSize = 10.sp)
                                 }
                             }
@@ -1660,7 +1656,7 @@ private fun RiderHomeCompactScreen(
                 Text("${rider.name} • ${rider.vehicle.label}", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 Text("${rider.phone} • Tap photo to download", color = GoldSoft, fontSize = 10.sp)
             }
-            Button(onClick = onRechargeClick, colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = NavyBg), modifier = Modifier.height(26.dp)) {
+            Button(onClick = onRechargeClick, colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = NavyBg), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp), modifier = Modifier.height(26.dp)) {
                 Text(ui.recharge, fontWeight = FontWeight.Bold, fontSize = 10.sp)
             }
         }
@@ -1669,19 +1665,19 @@ private fun RiderHomeCompactScreen(
             CompactStat(ui.totalRides, "${rider.totalRides} • ₹${rider.earnings}", Modifier.weight(1f))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedButton(onClick = onOpenAccessibility, modifier = Modifier.weight(1f).height(30.dp)) { Text("Accessibility", color = Color.White, fontSize = 10.sp, maxLines = 1) }
-            OutlinedButton(onClick = onOpenBattery, modifier = Modifier.weight(1f).height(30.dp)) { Text("Battery", color = Color.White, fontSize = 10.sp, maxLines = 1) }
-            OutlinedButton(onClick = onOpenOverlay, modifier = Modifier.weight(1f).height(30.dp)) { Text(if (overlayGranted) "Overlay ✓" else "Overlay", color = GoldSoft, fontSize = 10.sp, maxLines = 1) }
+            OutlinedButton(onClick = onOpenAccessibility, modifier = Modifier.weight(1f).height(30.dp), contentPadding = PaddingValues(2.dp)) { Text("Accessibility", color = Color.White, fontSize = 10.sp, maxLines = 1) }
+            OutlinedButton(onClick = onOpenBattery, modifier = Modifier.weight(1f).height(30.dp), contentPadding = PaddingValues(2.dp)) { Text("Battery", color = Color.White, fontSize = 10.sp, maxLines = 1) }
+            OutlinedButton(onClick = onOpenOverlay, modifier = Modifier.weight(1f).height(30.dp), contentPadding = PaddingValues(2.dp)) { Text(if (overlayGranted) "Overlay ✓" else "Overlay", color = GoldSoft, fontSize = 10.sp, maxLines = 1) }
         }
         Row(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(NavyPanel).padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             Column(modifier = Modifier.weight(1f)) {
                 Text("Rapido / Uber • 0.00s Auto", color = GoldAccent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                 Text(if (autoAcceptOn && unlocked) "Active" else "Locked / Standby", color = Color(0xFFCBD5E1), fontSize = 10.sp)
             }
-            Button(onClick = onToggleMatch, modifier = Modifier.height(28.dp), colors = ButtonDefaults.buttonColors(containerColor = if (matchButtonEnabled && unlocked) GoldAccent else NavyField, contentColor = if (matchButtonEnabled && unlocked) NavyBg else Color.White)) {
+            Button(onClick = onToggleMatch, modifier = Modifier.height(28.dp), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp), colors = ButtonDefaults.buttonColors(containerColor = if (matchButtonEnabled && unlocked) GoldAccent else NavyField, contentColor = if (matchButtonEnabled && unlocked) NavyBg else Color.White)) {
                 Text(if (matchButtonEnabled) "MATCH ON" else "MATCH OFF", fontSize = 10.sp, fontWeight = FontWeight.Bold)
             }
-            Button(onClick = onToggleAuto, modifier = Modifier.height(28.dp), colors = ButtonDefaults.buttonColors(containerColor = if (autoAcceptOn && unlocked) GreenBtn else GoldAccent, contentColor = if (autoAcceptOn && unlocked) Color.White else NavyBg)) {
+            Button(onClick = onToggleAuto, modifier = Modifier.height(28.dp), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp), colors = ButtonDefaults.buttonColors(containerColor = if (autoAcceptOn && unlocked) GreenBtn else GoldAccent, contentColor = if (autoAcceptOn && unlocked) Color.White else NavyBg)) {
                 Text(if (autoAcceptOn && unlocked) "AUTO ON" else "AUTO OFF", fontSize = 10.sp, fontWeight = FontWeight.Bold)
             }
         }
@@ -1721,7 +1717,7 @@ private fun CompactPill(label: String, active: Boolean, modifier: Modifier = Mod
 private fun SwitchableInputRow(label: String, value: String, onChange: (String) -> Unit, capEnabled: Boolean, onCapToggle: (Boolean) -> Unit, unlocked: Boolean) {
     Row(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(NavyPanel).padding(horizontal = 8.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(label, color = Color.White, fontSize = 11.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        OutlinedTextField(value = value, onValueChange = onChange, enabled = unlocked && capEnabled, singleLine = true, colors = whiteFieldColors(), modifier = Modifier.width(86.dp).height(42.dp))
+        OutlinedTextField(value = value, onValueChange = onChange, enabled = unlocked && capEnabled, singleLine = true, textStyle = TextStyle(color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold), colors = whiteFieldColors(), modifier = Modifier.width(86.dp).height(42.dp))
         Switch(checked = capEnabled, onCheckedChange = onCapToggle, modifier = Modifier.height(30.dp))
     }
 }
@@ -1855,14 +1851,14 @@ private fun LiveChatScreen(
 
     Column(modifier = Modifier.fillMaxSize().padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            OutlinedButton(onClick = onBack) { Text("<- Back", color = Color.White, fontSize = 11.sp) }
+            OutlinedButton(onClick = onBack, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) { Text("<- Back", color = Color.White, fontSize = 11.sp) }
             Column(modifier = Modifier.weight(1f)) {
                 Text(title, color = GoldAccent, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
                 Text(autoDeleteNote, color = Color(0xFFCBD5E1), fontSize = 10.sp)
             }
             if (items.isNotEmpty()) TextButton(onClick = onClearAllMessages) { Text("Clear All", color = Color(0xFFFCA5A5), fontSize = 10.sp) }
-            Button(onClick = onOnlineCall, colors = ButtonDefaults.buttonColors(containerColor = GreenBtn)) { Text("Call", fontSize = 11.sp) }
-            Button(onClick = onGoRiderHome, colors = ButtonDefaults.buttonColors(containerColor = RedBtn)) { Text("Back", fontSize = 11.sp) }
+            Button(onClick = onOnlineCall, colors = ButtonDefaults.buttonColors(containerColor = GreenBtn), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) { Text("Call", fontSize = 11.sp) }
+            Button(onClick = onGoRiderHome, colors = ButtonDefaults.buttonColors(containerColor = RedBtn), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) { Text("Back", fontSize = 11.sp) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(value = draft, onValueChange = onDraftChange, modifier = Modifier.weight(1f), singleLine = true, placeholder = { Text(attachedLabel?.let { "Ready: $it" } ?: "Type message...", color = Color(0xFF94A3B8), fontSize = 11.sp) }, colors = whiteFieldColors())
