@@ -1,77 +1,23 @@
 package com.captainsmartpro.app
 
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
+import android.media.Ringtone
+import android.media.RingtoneManager
 import android.os.Build
-import android.os.IBinder
-import androidx.core.app.NotificationCompat
+import android.os.Handler
+import android.os.Looper
+import android.speech.tts.TextToSpeech
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-
-object CallSessionBridge {
-    const val ACTION_START_CALL = "com.captainsmartpro.app.ACTION_START_CALL"
-    const val ACTION_TOGGLE_MUTE = "com.captainsmartpro.app.ACTION_TOGGLE_MUTE"
-    const val ACTION_TOGGLE_SPEAKER = "com.captainsmartpro.app.ACTION_TOGGLE_SPEAKER"
-    const val ACTION_STOP_CALL = "com.captainsmartpro.app.ACTION_STOP_CALL"
-
-    const val EXTRA_PEER_LABEL = "extra_peer_label"
-    const val EXTRA_IS_ADMIN_CALL = "extra_is_admin_call"
-    const val EXTRA_IS_OFFLINE_FALLBACK = "extra_is_offline_fallback"
-    const val EXTRA_IS_RINGING = "extra_is_ringing"
-}
-
-class CallForegroundService : Service() {
-    private val channelId = "captain_smart_call_channel"
-
-    override fun onBind(intent: Intent?): IBinder? = null
-
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
-            CallSessionBridge.ACTION_STOP_CALL -> {
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
-                return START_NOT_STICKY
-            }
-            CallSessionBridge.ACTION_START_CALL,
-            CallSessionBridge.ACTION_TOGGLE_MUTE,
-            CallSessionBridge.ACTION_TOGGLE_SPEAKER -> {
-                val peer = intent.getStringExtra(CallSessionBridge.EXTRA_PEER_LABEL) ?: "Admin"
-                val isFallback = intent.getBooleanExtra(CallSessionBridge.EXTRA_IS_OFFLINE_FALLBACK, false)
-                val title = if (isFallback) "Offline Call: $peer" else "Voice Call: $peer"
-                startForeground(1042, buildNotification(title))
-            }
-        }
-        return START_STICKY
-    }
-
-    private fun buildNotification(title: String): Notification {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            val channel = NotificationChannel(
-                channelId,
-                "Captain Smart Voice Calls",
-                NotificationManager.IMPORTANCE_LOW
-            )
-            manager.createNotificationChannel(channel)
-        }
-        return NotificationCompat.Builder(this, channelId)
-            .setContentTitle(title)
-            .setContentText("Captain Smart Pro active")
-            .setSmallIcon(android.R.drawable.ic_menu_call)
-            .setOngoing(true)
-            .build()
-    }
-}
+import java.util.Locale
 
 enum class VoiceCallState {
     IDLE,
+    RINGING_INCOMING,
     CONNECTING,
     CONNECTED,
     OFFLINE_FALLBACK,
@@ -85,6 +31,9 @@ data class VoiceSessionInfo(
     val isAdminInitiated: Boolean = false,
     val isMuted: Boolean = false,
     val isSpeakerOn: Boolean = true,
+    val isNumberHidden: Boolean = true,
+    val elapsedSeconds: Long = 0L,
+    val formattedTimer: String = "00:00",
     val statusMessage: String = "Ready"
 )
 
@@ -93,17 +42,96 @@ class WebRtcVoiceManager(private val context: Context) {
     private val audioManager: AudioManager? =
         context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
 
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var ringtone: Ringtone? = null
+    private var elapsedSeconds: Long = 0L
+    private var isTimerRunning: Boolean = false
+
+    private var ttsReady = false
+    private var pendingSpeech: Pair<String, String>? = null
+    private var tts: TextToSpeech? = TextToSpeech(context.applicationContext) { status ->
+        if (status == TextToSpeech.SUCCESS) {
+            ttsReady = true
+            pendingSpeech?.let { (text, lang) ->
+                pendingSpeech = null
+                speakInternal(text, lang)
+            }
+        }
+    }
+
+    private val timerRunnable = object : Runnable {
+        override fun run() {
+            if (!isTimerRunning) return
+            elapsedSeconds += 1L
+            _sessionState.value = _sessionState.value.copy(
+                elapsedSeconds = elapsedSeconds,
+                formattedTimer = formatDuration(elapsedSeconds)
+            )
+            mainHandler.postDelayed(this, 1000L)
+        }
+    }
+
     private val _sessionState = MutableStateFlow(VoiceSessionInfo())
     val sessionState: StateFlow<VoiceSessionInfo> = _sessionState.asStateFlow()
 
-    fun startOnlineCall(peerName: String, isAdminInitiated: Boolean) {
-        val safePeer = peerName.ifBlank { "Admin" }
+    fun startIncomingRing(
+        callerName: String,
+        isFromAdmin: Boolean,
+        languageCode: String = "hi"
+    ) {
+        val safeName = sanitizeDisplayName(callerName, fallback = if (isFromAdmin) "Admin" else "Rider")
+        stopTimer()
+        elapsedSeconds = 0L
+        startRingtone()
+
+        _sessionState.value = VoiceSessionInfo(
+            state = VoiceCallState.RINGING_INCOMING,
+            peerName = safeName,
+            isAdminInitiated = isFromAdmin,
+            isMuted = false,
+            isSpeakerOn = true,
+            isNumberHidden = true,
+            elapsedSeconds = 0L,
+            formattedTimer = "00:00",
+            statusMessage = "Ringing: $safeName"
+        )
+
+        val prompt = if (isFromAdmin) {
+            adminIncomingPrompt(languageCode)
+        } else {
+            riderIncomingPrompt(safeName, languageCode)
+        }
+        announce(prompt, languageCode)
+
+        val serviceIntent = Intent(context, CallForegroundService::class.java).apply {
+            action = CallSessionBridge.ACTION_START_CALL
+            putExtra(CallSessionBridge.EXTRA_PEER_LABEL, safeName)
+            putExtra(CallSessionBridge.EXTRA_IS_ADMIN_CALL, isFromAdmin)
+            putExtra(CallSessionBridge.EXTRA_IS_OFFLINE_FALLBACK, false)
+            putExtra(CallSessionBridge.EXTRA_IS_RINGING, true)
+        }
+        startForegroundCallService(serviceIntent)
+    }
+
+    fun startOnlineCall(
+        peerName: String,
+        isAdminInitiated: Boolean,
+        languageCode: String = "hi"
+    ) {
+        val safePeer = sanitizeDisplayName(peerName, fallback = if (isAdminInitiated) "Rider" else "Admin")
+        stopRingtone()
+        stopTimer()
+        elapsedSeconds = 0L
+
         _sessionState.value = VoiceSessionInfo(
             state = VoiceCallState.CONNECTING,
             peerName = safePeer,
             isAdminInitiated = isAdminInitiated,
             isMuted = false,
             isSpeakerOn = true,
+            isNumberHidden = true,
+            elapsedSeconds = 0L,
+            formattedTimer = "00:00",
             statusMessage = "Online Live Call Ringing..."
         )
 
@@ -118,15 +146,18 @@ class WebRtcVoiceManager(private val context: Context) {
 
         configureAudioFocus(active = true)
         applySpeakerRouting(speakerOn = true)
-        _sessionState.value = _sessionState.value.copy(
-            state = VoiceCallState.CONNECTED,
-            statusMessage = "Connected with $safePeer"
-        )
+
+        if (isAdminInitiated) {
+            announce(adminIncomingPrompt(languageCode), languageCode)
+        }
     }
 
-    fun markCallConnected(peerName: String? = null) {
-        val targetPeer = peerName?.takeIf { it.isNotBlank() }
-            ?: _sessionState.value.peerName.ifBlank { "Admin" }
+    fun markCallConnected(peerName: String? = null, languageCode: String = "hi") {
+        stopRingtone()
+        val targetPeer = sanitizeDisplayName(
+            peerName ?: _sessionState.value.peerName,
+            fallback = if (_sessionState.value.isAdminInitiated) "Rider" else "Admin"
+        )
         val serviceIntent = Intent(context, CallForegroundService::class.java).apply {
             action = CallSessionBridge.ACTION_START_CALL
             putExtra(CallSessionBridge.EXTRA_PEER_LABEL, targetPeer)
@@ -135,27 +166,43 @@ class WebRtcVoiceManager(private val context: Context) {
             putExtra(CallSessionBridge.EXTRA_IS_RINGING, false)
         }
         startForegroundCallService(serviceIntent)
+
+        configureAudioFocus(active = true)
+        startTimerFromZero()
+
         _sessionState.value = _sessionState.value.copy(
             state = VoiceCallState.CONNECTED,
             peerName = targetPeer,
+            isNumberHidden = true,
+            elapsedSeconds = elapsedSeconds,
+            formattedTimer = formatDuration(elapsedSeconds),
             statusMessage = "Connected with $targetPeer"
         )
+
+        announce(acceptedPrompt(targetPeer, languageCode), languageCode)
     }
 
-    fun startAdminOfflineFallbackCall(riderName: String, isAdmin: Boolean) {
+    fun startAdminOfflineFallbackCall(
+        riderName: String,
+        isAdmin: Boolean,
+        languageCode: String = "hi"
+    ) {
         if (!isAdmin) {
+            stopRingtone()
             _sessionState.value = VoiceSessionInfo(
                 state = VoiceCallState.FAILED,
-                peerName = riderName,
+                peerName = sanitizeDisplayName(riderName, "Rider"),
                 isAdminInitiated = false,
                 isMuted = false,
                 isSpeakerOn = _sessionState.value.isSpeakerOn,
+                isNumberHidden = true,
                 statusMessage = "Riders can only place online calls."
             )
             return
         }
 
-        val safeRider = riderName.ifBlank { "Rider" }
+        val safeRider = sanitizeDisplayName(riderName, "Rider")
+        stopRingtone()
         val serviceIntent = Intent(context, CallForegroundService::class.java).apply {
             action = CallSessionBridge.ACTION_START_CALL
             putExtra(CallSessionBridge.EXTRA_PEER_LABEL, safeRider)
@@ -166,21 +213,25 @@ class WebRtcVoiceManager(private val context: Context) {
         startForegroundCallService(serviceIntent)
 
         configureAudioFocus(active = true)
+        startTimerFromZero()
+
         _sessionState.value = VoiceSessionInfo(
             state = VoiceCallState.OFFLINE_FALLBACK,
             peerName = safeRider,
             isAdminInitiated = true,
             isMuted = false,
             isSpeakerOn = true,
+            isNumberHidden = true,
+            elapsedSeconds = 0L,
+            formattedTimer = "00:00",
             statusMessage = "Admin offline call routed for $safeRider"
         )
+        announce(adminIncomingPrompt(languageCode), languageCode)
     }
 
     fun toggleMute(): Boolean {
         val nextMuted = !_sessionState.value.isMuted
-        runCatching {
-            audioManager?.isMicrophoneMute = nextMuted
-        }
+        runCatching { audioManager?.isMicrophoneMute = nextMuted }
         runCatching {
             val muteIntent = Intent(context, CallForegroundService::class.java).apply {
                 action = CallSessionBridge.ACTION_TOGGLE_MUTE
@@ -205,6 +256,9 @@ class WebRtcVoiceManager(private val context: Context) {
     }
 
     fun endCall() {
+        stopRingtone()
+        stopTimer()
+
         val stopIntent = Intent(context, CallForegroundService::class.java).apply {
             action = CallSessionBridge.ACTION_STOP_CALL
         }
@@ -217,8 +271,106 @@ class WebRtcVoiceManager(private val context: Context) {
             isAdminInitiated = false,
             isMuted = false,
             isSpeakerOn = false,
+            isNumberHidden = true,
+            elapsedSeconds = elapsedSeconds,
+            formattedTimer = formatDuration(elapsedSeconds),
             statusMessage = "Call ended"
         )
+    }
+
+    fun release() {
+        endCall()
+        runCatching {
+            tts?.stop()
+            tts?.shutdown()
+            tts = null
+        }
+    }
+
+    private fun startRingtone() {
+        runCatching {
+            stopRingtone()
+            val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            ringtone = RingtoneManager.getRingtone(context, uri)?.apply {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    isLooping = true
+                }
+                play()
+            }
+        }
+    }
+
+    private fun stopRingtone() {
+        runCatching {
+            ringtone?.stop()
+            ringtone = null
+        }
+    }
+
+    private fun startTimerFromZero() {
+        elapsedSeconds = 0L
+        isTimerRunning = true
+        mainHandler.removeCallbacks(timerRunnable)
+        mainHandler.postDelayed(timerRunnable, 1000L)
+    }
+
+    private fun stopTimer() {
+        isTimerRunning = false
+        mainHandler.removeCallbacks(timerRunnable)
+    }
+
+    private fun formatDuration(totalSeconds: Long): String {
+        val mins = totalSeconds / 60L
+        val secs = totalSeconds % 60L
+        return String.format(Locale.US, "%02d:%02d", mins, secs)
+    }
+
+    private fun sanitizeDisplayName(raw: String, fallback: String): String {
+        val cleaned = raw.replace(Regex("[+\\d][\\d\\s-]{5,}"), "").trim()
+        return if (cleaned.isBlank()) fallback else cleaned
+    }
+
+    private fun adminIncomingPrompt(lang: String): String = when (lang.lowercase()) {
+        "as" -> "এডমিনে কল কৰিছে, অনুগ্ৰহ কৰি একচেপ্ট কৰক।"
+        "bn" -> "অ্যাডমিন কল করেছেন, অনুগ্রহ করে অ্যাক্সেপ্ট করুন।"
+        "en" -> "Admin is calling, please accept the call."
+        else -> "एडमिन ने कॉल किया है, आप एक्सेप्ट कीजिए।"
+    }
+
+    private fun riderIncomingPrompt(name: String, lang: String): String = when (lang.lowercase()) {
+        "as" -> "ৰাইডাৰ $name এ কল কৰিছে, ৰিচিভ কৰক।"
+        "bn" -> "রাইডার $name কল করেছেন, রিসিভ করুন।"
+        "en" -> "Rider $name is calling, please receive."
+        else -> "राइडर $name ने कॉल किया है, रिसीव कीजिए।"
+    }
+
+    private fun acceptedPrompt(name: String, lang: String): String = when (lang.lowercase()) {
+        "as" -> "$name এ একচেপ্ট কৰি লৈছে, আপুনি কথা পাতক।"
+        "bn" -> "$name অ্যাক্সেপ্ট করে নিয়েছে, আপনি কথা বলুন।"
+        "en" -> "$name has accepted the call, you can speak now."
+        else -> "$name ने एक्सेप्ट कर लिया है, आप बात कीजिए।"
+    }
+
+    private fun announce(text: String, languageCode: String) {
+        if (!ttsReady) {
+            pendingSpeech = text to languageCode
+            return
+        }
+        speakInternal(text, languageCode)
+    }
+
+    private fun speakInternal(text: String, languageCode: String) {
+        runCatching {
+            val locale = when (languageCode.lowercase()) {
+                "as" -> Locale("as", "IN")
+                "bn" -> Locale("bn", "IN")
+                "en" -> Locale.ENGLISH
+                else -> Locale("hi", "IN")
+            }
+            tts?.language = locale
+            tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "csp_call_tts")
+        }
     }
 
     private fun applySpeakerRouting(speakerOn: Boolean) {
