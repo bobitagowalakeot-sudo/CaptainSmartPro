@@ -1,6 +1,7 @@
 package com.captainsmartpro.app
 
 import android.content.Context
+import android.content.Intent
 import android.media.AudioManager
 import android.media.Ringtone
 import android.media.RingtoneManager
@@ -8,6 +9,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -119,6 +121,16 @@ class WebRtcVoiceManager(private val context: Context) {
             riderIncomingPrompt(safeName, lang)
         }
         announce(prompt, lang)
+
+        val serviceIntent = Intent(context, CallForegroundService::class.java).apply {
+            action = CallSessionBridge.ACTION_START_CALL
+            putExtra(CallSessionBridge.EXTRA_PEER_LABEL, safeName)
+            putExtra(CallSessionBridge.EXTRA_IS_ADMIN_CALL, isFromAdmin)
+            putExtra(CallSessionBridge.EXTRA_IS_OFFLINE_FALLBACK, false)
+            putExtra(CallSessionBridge.EXTRA_IS_RINGING, true)
+            putExtra(CallSessionBridge.EXTRA_CALL_DIRECTION, "INCOMING")
+        }
+        startForegroundCallService(serviceIntent)
     }
 
     fun startOnlineCall(
@@ -156,6 +168,16 @@ class WebRtcVoiceManager(private val context: Context) {
             statusMessage = if (isAdminInitiated) callingPeerLabel(safePeer, lang) else adminCallingLabel(lang)
         )
 
+        val serviceIntent = Intent(context, CallForegroundService::class.java).apply {
+            action = CallSessionBridge.ACTION_START_CALL
+            putExtra(CallSessionBridge.EXTRA_PEER_LABEL, safePeer)
+            putExtra(CallSessionBridge.EXTRA_IS_ADMIN_CALL, isAdminInitiated)
+            putExtra(CallSessionBridge.EXTRA_IS_OFFLINE_FALLBACK, false)
+            putExtra(CallSessionBridge.EXTRA_IS_RINGING, true)
+            putExtra(CallSessionBridge.EXTRA_CALL_DIRECTION, "OUTGOING")
+        }
+        startForegroundCallService(serviceIntent)
+
         configureAudioFocus(active = true)
         applySpeakerRouting(speakerOn = true)
 
@@ -186,6 +208,12 @@ class WebRtcVoiceManager(private val context: Context) {
             peerName ?: _sessionState.value.peerName,
             fallback = if (_sessionState.value.isAdminInitiated) "Rider" else "Admin"
         )
+
+        val acceptIntent = Intent(context, CallForegroundService::class.java).apply {
+            action = CallSessionBridge.ACTION_ACCEPT_CALL
+            putExtra(CallSessionBridge.EXTRA_PEER_LABEL, targetPeer)
+        }
+        startForegroundCallService(acceptIntent)
 
         configureAudioFocus(active = true)
         applySpeakerRouting(speakerOn = true)
@@ -223,6 +251,16 @@ class WebRtcVoiceManager(private val context: Context) {
         val safeRider = sanitizeDisplayName(riderName, "Rider")
         stopRingtone()
 
+        val serviceIntent = Intent(context, CallForegroundService::class.java).apply {
+            action = CallSessionBridge.ACTION_START_CALL
+            putExtra(CallSessionBridge.EXTRA_PEER_LABEL, safeRider)
+            putExtra(CallSessionBridge.EXTRA_IS_ADMIN_CALL, true)
+            putExtra(CallSessionBridge.EXTRA_IS_OFFLINE_FALLBACK, true)
+            putExtra(CallSessionBridge.EXTRA_IS_RINGING, false)
+            putExtra(CallSessionBridge.EXTRA_CALL_DIRECTION, "OUTGOING")
+        }
+        startForegroundCallService(serviceIntent)
+
         configureAudioFocus(active = true)
         applySpeakerRouting(speakerOn = true)
         startTimerFromZero()
@@ -249,6 +287,11 @@ class WebRtcVoiceManager(private val context: Context) {
     ) {
         stopRingtone()
         stopTimer()
+
+        val stopIntent = Intent(context, CallForegroundService::class.java).apply {
+            action = CallSessionBridge.ACTION_STOP_CALL
+        }
+        runCatching { context.startService(stopIntent) }
         configureAudioFocus(active = false)
 
         val msg = adminOfflineLabel(languageCode)
@@ -272,6 +315,12 @@ class WebRtcVoiceManager(private val context: Context) {
         val lang = normalizeLang(languageCode)
         val nextMuted = !_sessionState.value.isMuted
         runCatching { audioManager?.isMicrophoneMute = nextMuted }
+        runCatching {
+            val muteIntent = Intent(context, CallForegroundService::class.java).apply {
+                action = CallSessionBridge.ACTION_TOGGLE_MUTE
+            }
+            context.startService(muteIntent)
+        }
         _sessionState.value = _sessionState.value.copy(isMuted = nextMuted)
         announce(if (nextMuted) muteOnLabel(lang) else muteOffLabel(lang), lang)
         return nextMuted
@@ -281,6 +330,12 @@ class WebRtcVoiceManager(private val context: Context) {
         val lang = normalizeLang(languageCode)
         val nextSpeaker = !_sessionState.value.isSpeakerOn
         applySpeakerRouting(speakerOn = nextSpeaker)
+        runCatching {
+            val speakerIntent = Intent(context, CallForegroundService::class.java).apply {
+                action = CallSessionBridge.ACTION_TOGGLE_SPEAKER
+            }
+            context.startService(speakerIntent)
+        }
         _sessionState.value = _sessionState.value.copy(isSpeakerOn = nextSpeaker)
         announce(if (nextSpeaker) speakerOnLabel(lang) else speakerOffLabel(lang), lang)
         return nextSpeaker
@@ -296,6 +351,11 @@ class WebRtcVoiceManager(private val context: Context) {
         val lang = normalizeLang(languageCode)
         stopRingtone()
         stopTimer()
+
+        val stopIntent = Intent(context, CallForegroundService::class.java).apply {
+            action = CallSessionBridge.ACTION_STOP_CALL
+        }
+        runCatching { context.startService(stopIntent) }
 
         configureAudioFocus(active = false)
         _sessionState.value = VoiceSessionInfo(
@@ -637,6 +697,12 @@ class WebRtcVoiceManager(private val context: Context) {
                 @Suppress("DEPRECATION")
                 audioManager?.isSpeakerphoneOn = speakerOn
             }
+        }
+    }
+
+    private fun startForegroundCallService(intent: Intent) {
+        runCatching {
+            ContextCompat.startForegroundService(context, intent)
         }
     }
 
