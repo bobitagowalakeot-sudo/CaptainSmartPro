@@ -28,6 +28,7 @@ enum class VoiceCallState {
 data class VoiceSessionInfo(
     val state: VoiceCallState = VoiceCallState.IDLE,
     val peerName: String = "",
+    val callBannerLabel: String = "Idle",
     val isAdminInitiated: Boolean = false,
     val isMuted: Boolean = false,
     val isSpeakerOn: Boolean = true,
@@ -77,9 +78,18 @@ class WebRtcVoiceManager(private val context: Context) {
     fun startIncomingRing(
         callerName: String,
         isFromAdmin: Boolean,
+        isAdminOnline: Boolean = true,
         languageCode: String = "hi"
     ) {
-        val safeName = sanitizeDisplayName(callerName, fallback = if (isFromAdmin) "Admin" else "Rider")
+        if (!isAdminOnline) {
+            rejectBecauseAdminOffline(callerName, isFromAdmin)
+            return
+        }
+
+        val safeName = sanitizeDisplayName(
+            callerName,
+            fallback = if (isFromAdmin) "Admin" else "Rider"
+        )
         stopTimer()
         elapsedSeconds = 0L
         startRingtone()
@@ -87,13 +97,14 @@ class WebRtcVoiceManager(private val context: Context) {
         _sessionState.value = VoiceSessionInfo(
             state = VoiceCallState.RINGING_INCOMING,
             peerName = safeName,
+            callBannerLabel = "Incoming Call",
             isAdminInitiated = isFromAdmin,
             isMuted = false,
             isSpeakerOn = true,
             isNumberHidden = true,
             elapsedSeconds = 0L,
             formattedTimer = "00:00",
-            statusMessage = "Ringing: $safeName"
+            statusMessage = if (isFromAdmin) "Admin Calling" else "Rider $safeName Calling"
         )
 
         val prompt = if (isFromAdmin) {
@@ -116,9 +127,18 @@ class WebRtcVoiceManager(private val context: Context) {
     fun startOnlineCall(
         peerName: String,
         isAdminInitiated: Boolean,
+        isAdminOnline: Boolean = true,
         languageCode: String = "hi"
     ) {
-        val safePeer = sanitizeDisplayName(peerName, fallback = if (isAdminInitiated) "Rider" else "Admin")
+        if (!isAdminOnline) {
+            rejectBecauseAdminOffline(peerName, isAdminInitiated)
+            return
+        }
+
+        val safePeer = sanitizeDisplayName(
+            peerName,
+            fallback = if (isAdminInitiated) "Rider" else "Admin"
+        )
         stopRingtone()
         stopTimer()
         elapsedSeconds = 0L
@@ -126,13 +146,14 @@ class WebRtcVoiceManager(private val context: Context) {
         _sessionState.value = VoiceSessionInfo(
             state = VoiceCallState.CONNECTING,
             peerName = safePeer,
+            callBannerLabel = "Calling...",
             isAdminInitiated = isAdminInitiated,
             isMuted = false,
             isSpeakerOn = true,
             isNumberHidden = true,
             elapsedSeconds = 0L,
             formattedTimer = "00:00",
-            statusMessage = "Online Live Call Ringing..."
+            statusMessage = if (isAdminInitiated) "Calling $safePeer..." else "Calling Admin..."
         )
 
         val serviceIntent = Intent(context, CallForegroundService::class.java).apply {
@@ -152,30 +173,36 @@ class WebRtcVoiceManager(private val context: Context) {
         }
     }
 
+    fun acceptIncomingCall(peerName: String? = null, languageCode: String = "hi") {
+        markCallConnected(peerName = peerName, languageCode = languageCode)
+    }
+
     fun markCallConnected(peerName: String? = null, languageCode: String = "hi") {
         stopRingtone()
         val targetPeer = sanitizeDisplayName(
             peerName ?: _sessionState.value.peerName,
             fallback = if (_sessionState.value.isAdminInitiated) "Rider" else "Admin"
         )
-        val serviceIntent = Intent(context, CallForegroundService::class.java).apply {
-            action = CallSessionBridge.ACTION_START_CALL
+
+        val acceptIntent = Intent(context, CallForegroundService::class.java).apply {
+            action = CallSessionBridge.ACTION_ACCEPT_CALL
             putExtra(CallSessionBridge.EXTRA_PEER_LABEL, targetPeer)
-            putExtra(CallSessionBridge.EXTRA_IS_ADMIN_CALL, _sessionState.value.isAdminInitiated)
-            putExtra(CallSessionBridge.EXTRA_IS_OFFLINE_FALLBACK, false)
-            putExtra(CallSessionBridge.EXTRA_IS_RINGING, false)
         }
-        startForegroundCallService(serviceIntent)
+        startForegroundCallService(acceptIntent)
 
         configureAudioFocus(active = true)
+        applySpeakerRouting(speakerOn = true)
         startTimerFromZero()
 
         _sessionState.value = _sessionState.value.copy(
             state = VoiceCallState.CONNECTED,
             peerName = targetPeer,
+            callBannerLabel = "Connected",
+            isMuted = false,
+            isSpeakerOn = true,
             isNumberHidden = true,
-            elapsedSeconds = elapsedSeconds,
-            formattedTimer = formatDuration(elapsedSeconds),
+            elapsedSeconds = 0L,
+            formattedTimer = "00:00",
             statusMessage = "Connected with $targetPeer"
         )
 
@@ -185,19 +212,11 @@ class WebRtcVoiceManager(private val context: Context) {
     fun startAdminOfflineFallbackCall(
         riderName: String,
         isAdmin: Boolean,
+        isAdminOnline: Boolean = false,
         languageCode: String = "hi"
     ) {
-        if (!isAdmin) {
-            stopRingtone()
-            _sessionState.value = VoiceSessionInfo(
-                state = VoiceCallState.FAILED,
-                peerName = sanitizeDisplayName(riderName, "Rider"),
-                isAdminInitiated = false,
-                isMuted = false,
-                isSpeakerOn = _sessionState.value.isSpeakerOn,
-                isNumberHidden = true,
-                statusMessage = "Riders can only place online calls."
-            )
+        if (!isAdmin || !isAdminOnline) {
+            rejectBecauseAdminOffline(riderName, isAdminInitiated = true)
             return
         }
 
@@ -213,20 +232,45 @@ class WebRtcVoiceManager(private val context: Context) {
         startForegroundCallService(serviceIntent)
 
         configureAudioFocus(active = true)
+        applySpeakerRouting(speakerOn = true)
         startTimerFromZero()
 
         _sessionState.value = VoiceSessionInfo(
             state = VoiceCallState.OFFLINE_FALLBACK,
             peerName = safeRider,
+            callBannerLabel = "Connected",
             isAdminInitiated = true,
             isMuted = false,
             isSpeakerOn = true,
             isNumberHidden = true,
             elapsedSeconds = 0L,
             formattedTimer = "00:00",
-            statusMessage = "Admin offline call routed for $safeRider"
+            statusMessage = "Admin call active for $safeRider"
         )
         announce(adminIncomingPrompt(languageCode), languageCode)
+    }
+
+    private fun rejectBecauseAdminOffline(peerName: String, isAdminInitiated: Boolean) {
+        stopRingtone()
+        stopTimer()
+        val stopIntent = Intent(context, CallForegroundService::class.java).apply {
+            action = CallSessionBridge.ACTION_STOP_CALL
+        }
+        runCatching { context.startService(stopIntent) }
+        configureAudioFocus(active = false)
+
+        _sessionState.value = VoiceSessionInfo(
+            state = VoiceCallState.ENDED,
+            peerName = sanitizeDisplayName(peerName, fallback = if (isAdminInitiated) "Rider" else "Admin"),
+            callBannerLabel = "Call Unavailable",
+            isAdminInitiated = isAdminInitiated,
+            isMuted = false,
+            isSpeakerOn = false,
+            isNumberHidden = true,
+            elapsedSeconds = 0L,
+            formattedTimer = "00:00",
+            statusMessage = "Admin is offline. Call not available."
+        )
     }
 
     fun toggleMute(): Boolean {
@@ -255,6 +299,10 @@ class WebRtcVoiceManager(private val context: Context) {
         return nextSpeaker
     }
 
+    fun declineOrEndCall() {
+        endCall()
+    }
+
     fun endCall() {
         stopRingtone()
         stopTimer()
@@ -268,6 +316,7 @@ class WebRtcVoiceManager(private val context: Context) {
         _sessionState.value = VoiceSessionInfo(
             state = VoiceCallState.ENDED,
             peerName = "",
+            callBannerLabel = "Call Ended",
             isAdminInitiated = false,
             isMuted = false,
             isSpeakerOn = false,
