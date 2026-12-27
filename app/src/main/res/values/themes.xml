@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.CaptainSmartPro" parent="Theme.Material3.Light.NoActionBar">
+        <item name="colorPrimary">#1565C0</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorSecondary">#FBC02D</item>
+        <item name="colorOnSecondary">#111827</item>
+        <item name="android:windowBackground">#FFFFFF</item>
+        <item name="android:colorBackground">#FFFFFF</item>
+        <item name="android:textColor">#111827</item>
+        <item name="android:textColorPrimary">#111827</item>
+        <item name="android:editTextColor">#111827</item>
+        <item name="android:textColorHint">#6B7280</item>
+    </style>
+</resources>
