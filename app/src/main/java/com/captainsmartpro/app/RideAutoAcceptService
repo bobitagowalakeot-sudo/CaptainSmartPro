@@ -15,61 +15,35 @@ class RideAutoAcceptService : AccessibilityService() {
     private var retryTask: Runnable? = null
 
     private val blockedKeywords = setOf(
-        // English
         "reject", "decline", "cancel", "close", "dismiss", "skip", "ignore", "no thanks",
-        // Hindi
         "अस्वीकार", "रद्द", "निरस्त", "बंद करें", "छोड़ें", "मना करें",
-        // Assamese
         "অস্বীকাৰ", "বাতিল", "বন্ধ কৰক", "বাদ দিয়ক",
-        // Bengali
         "প্রত্যাখ্যান", "বাতিল", "বন্ধ করুন", "বাদ দিন",
-        // Marathi
         "नकारा", "रद्द", "बंद करा", "वगळा",
-        // Tamil
         "நிராகரி", "ரத்து", "மூடு", "தவிர்",
-        // Telugu
         "తిరస్కరించండి", "రద్దు", "మూసివేయండి", "వదిలేయండి",
-        // Kannada
         "ತಿರಸ್ಕರಿಸಿ", "ರದ್ದು", "ಮುಚ್ಚಿ", "ಬಿಟ್ಟುಬಿಡಿ",
-        // Malayalam
         "നിരസിക്കുക", "റദ്ദാക്കുക", "അടയ്ക്കുക", "ഒഴിവാക്കുക",
-        // Gujarati
         "નકારો", "રદ", "બંધ કરો", "છોડો",
-        // Punjabi
         "ਰੱਦ ਕਰੋ", "ਇਨਕਾਰ", "ਬੰਦ ਕਰੋ", "ਛੱਡੋ",
-        // Odia
         "ପ୍ରତ୍ୟାଖ୍ୟାନ", "ବାତିଲ", "ବନ୍ଦ କରନ୍ତୁ", "ଛାଡ଼ନ୍ତୁ",
-        // Urdu
         "مسترد", "منسوخ", "بند کریں"
     )
 
     private val acceptKeywords = setOf(
-        // English (Accept / Confirm / Match)
         "accept", "accept ride", "accept order", "confirm", "match", "claim",
         "take order", "book", "go online", "got it",
-        // Hindi
         "स्वीकार करें", "राइड स्वीकार करें", "ऑर्डर लें", "पुष्टि करें", "मैच", "मिलान", "मानें",
-        // Assamese
         "গ্ৰহণ কৰক", "নিশ্চিত কৰক", "মিল", "মেচ", "মানি লওক",
-        // Bengali
         "গ্রহণ করুন", "নিশ্চিত করুন", "ম্যাচ", "মিল", "মেনে নিন",
-        // Marathi
         "स्वीकारा", "राइड स्वीकारा", "खात्री करा", "मॅच", "जुळवा",
-        // Tamil
         "ஏற்கவும்", "ஏற்றுக்கொள்", "உறுதி செய்", "பொருத்தம்",
-        // Telugu
         "అంగీకరించండి", "నిర్ధారించండి", "సరిపోలిక",
-        // Kannada
         "ಒಪ್ಪಿಕೊಳ್ಳಿ", "ಖಚಿತಪಡಿಸಿ", "ಹೊಂದಾಣಿಕೆ",
-        // Malayalam
         "സ്വീകരിക്കുക", "ഉറപ്പാക്കുക", "പൊരുത്തം",
-        // Gujarati
         "સ્વીકારો", "ખાતરી કરો", "મેળ", "મેચ",
-        // Punjabi
         "ਸਵੀਕਾਰ ਕਰੋ", "ਪੁਸ਼ਟੀ ਕਰੋ", "ਮੇਲ", "ਮੈਚ",
-        // Odia
         "ଗ୍ରହଣ କରନ୍ତୁ", "ନିଶ୍ଚିତ କରନ୍ତୁ", "ମେଳ",
-        // Urdu
         "قبول کریں", "تصدیق کریں", "میچ", "مطابقت"
     )
 
@@ -112,7 +86,7 @@ class RideAutoAcceptService : AccessibilityService() {
                 }
 
                 val nextDelay = currentDelayMs
-                currentDelayMs += 1L // 180 -> 181 -> 182 -> 183 ...
+                currentDelayMs += 1L
                 handler.postDelayed(this, nextDelay)
             }
         }
