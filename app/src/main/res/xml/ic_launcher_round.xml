@@ -3,12 +3,12 @@
     <background android:drawable="@android:color/white" />
     <foreground>
         <inset
-            android:drawable="@drawable/rider_special_520x500"
+            android:drawable="@drawable/captain_smart_icon"
             android:inset="16%" />
     </foreground>
     <monochrome>
         <inset
-            android:drawable="@drawable/rider_special_520x500"
+            android:drawable="@drawable/captain_smart_icon"
             android:inset="16%" />
     </monochrome>
 </adaptive-icon>
