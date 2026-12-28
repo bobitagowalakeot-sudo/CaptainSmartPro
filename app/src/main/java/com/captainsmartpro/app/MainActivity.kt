@@ -192,6 +192,48 @@ private fun stringsForLanguage(lang: String): UiStrings = when (lang) {
         "শুধু Rapido", "ভয়েস / TTS", "সেটিংস সেভ করুন",
         "ভয়েস অ্যালার্ট চালু", "ভয়েস অ্যালার্ট বন্ধ", "সেটিংস সেভ হয়েছে", "প্ল্যান শেষ, আগে রিচার্জ করুন"
     )
+    "Tamil" -> UiStrings(
+        "முகப்பு", "ரீசார்ஜ்", "இன்றைய பயணம்", "மொத்த பயணம்",
+        "பிக்கப் அதிகபட்சம் (Km)", "டிராப் அதிகபட்சம் (Km)", "குறைந்தபட்ச கட்டணம் (₹)",
+        "Rapido மட்டும்", "குரல் / TTS", "அமைப்புகளைச் சேமி",
+        "குரல் எச்சரிக்கை இயக்கப்பட்டது", "குரல் எச்சரிக்கை அணைக்கப்பட்டது", "சேமிக்கப்பட்டது", "திட்டம் முடிந்தது"
+    )
+    "Telugu" -> UiStrings(
+        "హోమ్", "రీఛార్జ్", "నేటి రైడ్స్", "మొత్తం రైడ్స్",
+        "పికప్ గరిష్టం (Km)", "డ్రాప్ గరిష్టం (Km)", "కనీస ఛార్జీ (₹)",
+        "Rapido మాత్రమే", "వాయిస్ / TTS", "సెట్టింగ్స్ సేవ్ చేయండి",
+        "వాయిస్ ఆన్", "వాయిస్ ఆఫ్", "సేవ్ చేయబడింది", "ప్లాన్ ముగిసింది"
+    )
+    "Kannada" -> UiStrings(
+        "ಮುಖಪುಟ", "ರೀಚಾರ್ಜ್", "ಇಂದಿನ ರೈಡ್", "ಒಟ್ಟು ರೈಡ್",
+        "ಪಿಕ್ಅಪ್ ಗರಿಷ್ಠ (Km)", "ಡ್ರಾಪ್ ಗರಿಷ್ಠ (Km)", "ಕನಿಷ್ಠ ದರ (₹)",
+        "Rapido ಮಾತ್ರ", "ಧ್ವನಿ / TTS", "ಉಳಿಸಿ",
+        "ಧ್ವನಿ ಆನ್", "ಧ್ವನಿ ಆಫ್", "ಉಳಿಸಲಾಗಿದೆ", "ಪ್ಲಾನ್ ಮುಗಿದಿದೆ"
+    )
+    "Malayalam" -> UiStrings(
+        "ഹോം", "റീചാർജ്", "ഇന്നത്തെ യാത്ര", "ആകെ യാത്ര",
+        "പിക്കപ്പ് പരമാവധി (Km)", "ഡ്രോപ്പ് പരമാവധി (Km)", "കുറഞ്ഞ നിരക്ക് (₹)",
+        "Rapido മാത്രം", "ശബ്ദം / TTS", "സേവ് ചെയ്യുക",
+        "വോയ്‌സ് ഓൺ", "വോയ്‌സ് ഓഫ്", "സേവ് ചെയ്തു", "പ്ലാൻ കഴിഞ്ഞു"
+    )
+    "Marathi" -> UiStrings(
+        "होम", "रिचार्ज", "आजच्या राइड्स", "एकूण राइड्स",
+        "पिकअप कमाल (Km)", "ड्रॉप कमाल (Km)", "किमान भाडे (₹)",
+        "फक्त Rapido", "आवाज / TTS", "सेटिंग्ज जतन करा",
+        "व्हॉइस चालू", "व्हॉइस बंद", "जतन केले", "प्लॅन संपला"
+    )
+    "Gujarati" -> UiStrings(
+        "હોમ", "રિચાર્જ", "આજની રાઈડ", "કુલ રાઈડ",
+        "પિકઅપ મહત્તમ (Km)", "ડ્રોપ મહત્તમ (Km)", "લઘુત્તમ ભાડું (₹)",
+        "માત્ર Rapido", "અવાજ / TTS", "સેવ કરો",
+        "વોઈસ ચાલુ", "વોઈસ બંધ", "સેવ થયું", "પ્લાન પૂરો થયો"
+    )
+    "Punjabi" -> UiStrings(
+        "ਹੋਮ", "ਰੀਚਾਰਜ", "ਅੱਜ ਦੀਆਂ ਰਾਈਡਾਂ", "ਕੁੱਲ ਰਾਈਡਾਂ",
+        "ਪਿਕਅੱਪ ਵੱਧ ਤੋਂ ਵੱਧ (Km)", "ਡ੍ਰੌਪ ਵੱਧ ਤੋਂ ਵੱਧ (Km)", "ਘੱਟੋ-ਘੱਟ ਕਿਰਾਇਆ (₹)",
+        "ਸਿਰਫ਼ Rapido", "ਆਵਾਜ਼ / TTS", "ਸੈਟਿੰਗਾਂ ਸੇਵ ਕਰੋ",
+        "ਵੌਇਸ ਚਾਲੂ", "ਵੌਇਸ ਬੰਦ", "ਸੇਵ ਹੋ ਗਿਆ", "ਪਲਾਨ ਖ਼ਤਮ"
+    )
     else -> UiStrings(
         "Home", "RECHARGE", "Today Rides", "Total Rides",
         "Pickup Max (Km)", "Drop Max (Km)", "Min Fare + Tip (₹)",
@@ -216,10 +258,17 @@ private fun localeForLanguage(lang: String): Locale = when (lang) {
 
 private fun ttsMessageForKey(lang: String, key: String): String = when (key) {
     "welcome" -> when (lang) {
-        "Hindi" -> "सर, आपका स्वागत है"
-        "Assamese" -> "ছাৰ, আপোনাক স্বাগতম"
-        "Bengali" -> "স্যার, আপনাকে স্বাগতম"
-        else -> "Sir welcome"
+        "Hindi" -> "Welcome, Captain Smart Pro में आपका दिल से स्वागत है"
+        "Assamese" -> "Welcome, Captain Smart Pro লৈ আপোনাক আন্তৰিক স্বাগতম"
+        "Bengali" -> "Welcome, Captain Smart Pro-তে আপনাকে আন্তরিক স্বাগতম"
+        "Tamil" -> "Welcome, Captain Smart Pro-க்கு உங்களை மனமார்ந்த வரவேற்கிறோம்"
+        "Telugu" -> "Welcome, Captain Smart Pro కు మీకు హృదయపూర్వక స్వాగతం"
+        "Kannada" -> "Welcome, Captain Smart Pro ಗೆ ನಿಮಗೆ ಹೃತ್ಪೂರ್ವಕ ಸ್ವಾಗತ"
+        "Malayalam" -> "Welcome, Captain Smart Pro-ലേക്ക് ഹൃദയംഗമമായ സ്വാഗതം"
+        "Marathi" -> "Welcome, Captain Smart Pro मध्ये तुमचे मनापासून स्वागत आहे"
+        "Gujarati" -> "Welcome, Captain Smart Pro માં તમારું હાર્દિક સ્વાગત છે"
+        "Punjabi" -> "Welcome, Captain Smart Pro ਵਿੱਚ ਤੁਹਾਡਾ ਦਿਲੋਂ ਸਵਾਗਤ ਹੈ"
+        else -> "Welcome, heartiest welcome to Captain Smart Pro"
     }
     "ride_accepted" -> when (lang) {
         "Hindi" -> "राइड एक्सेप्ट हो गई"
@@ -306,9 +355,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val savedLang = getSharedPreferences("captain_smart_pro_prefs", Context.MODE_PRIVATE)
+            .getString("selected_language", "English") ?: "English"
         tts = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) {
-                tts?.language = Locale("hi", "IN")
+                val loc = localeForLanguage(savedLang)
+                val avail = tts?.isLanguageAvailable(loc) ?: TextToSpeech.LANG_MISSING_DATA
+                tts?.language = if (avail >= TextToSpeech.LANG_AVAILABLE) loc else Locale("hi", "IN")
                 ttsReady = true
             }
         }
@@ -420,14 +473,8 @@ fun CaptainSmartProApp(
             )
         )
     }
-    var rideHistory by remember {
-        mutableStateOf(
-            listOf(
-                RideHistoryRecord("r1", "1.4 Km", "6.8 Km", "₹120", "Boiragimoth, Dibrugarh", "Dibrugarh Railway Station", "Accepted", nowMillis - TimeUnit.MINUTES.toMillis(30)),
-                RideHistoryRecord("r2", "0.9 Km", "4.2 Km", "₹85", "Chowkidingee, Dibrugarh", "AMCH Gate, Dibrugarh", "Accepted", nowMillis - TimeUnit.HOURS.toMillis(2))
-            )
-        )
-    }
+    // Fake sample rides removed; only real accepted rides appear
+    var rideHistory by remember { mutableStateOf(emptyList<RideHistoryRecord>()) }
 
     var todayRideCount by remember { mutableIntStateOf(0) }
     var todayEarningRupees by remember { mutableIntStateOf(0) }
@@ -464,18 +511,16 @@ fun CaptainSmartProApp(
     var activeNotice by remember { mutableStateOf(prefs.getString("public_notice_24h", "") ?: "") }
     var activeNoticeAtMillis by remember { mutableLongStateOf(prefs.getLong("public_notice_at_millis", 0L)) }
 
+    // Default to 1 active rider (user) instead of fake 4 sample riders
     var riders by remember {
         mutableStateOf(
             listOf(
-                RiderAccount("9954012345", "Rahul Roy", "9954012345", RiderVehicleType.BIKE, true, true, 1, 0, 0, 0, 0, 1, "27.4732, 94.9387"),
-                RiderAccount("9387690483", "Amit Das", "+919387690483", RiderVehicleType.BIKE, false, true, 99, 0, 0, 4, 120, 3, "27.4728, 94.912"),
-                RiderAccount("6294914051", "Dipak Bora", "6294914051", RiderVehicleType.AUTO, false, true, 25, 0, 0, 2, 85, 0, "27.4655, 94.9401"),
-                RiderAccount("9954681428", "Dina Keot", "9954681428", RiderVehicleType.BIKE, false, true, 32, 0, 0, 6, 255, 5, "27.4785, 94.9150")
+                RiderAccount("9954681428", "Dina Keot", "9954681428", RiderVehicleType.BIKE, true, true, 32, 0, 0, 0, 0, 0, "27.4785, 94.9150")
             )
         )
     }
 
-    var selectedRiderId by remember { mutableStateOf(prefs.getString("selected_rider_id", "9954012345") ?: "9954012345") }
+    var selectedRiderId by remember { mutableStateOf(prefs.getString("selected_rider_id", "9954681428") ?: "9954681428") }
     val currentRider = riders.firstOrNull { it.id == selectedRiderId || it.phone.contains(selectedRiderId) }
         ?: riders.first()
     val riderUnlocked = currentRider.validityDays > 0 && !currentRider.isBlocked
@@ -689,6 +734,7 @@ fun CaptainSmartProApp(
 
     Box(modifier = Modifier.fillMaxSize().background(NavyBg).statusBarsPadding()) {
         Column(modifier = Modifier.fillMaxSize()) {
+            // Top bar: OTP badge removed from Rider/Admin header; profile icon + name/phone/vehicle shown
             Row(
                 modifier = Modifier.fillMaxWidth().background(NavyPanel).padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -718,25 +764,17 @@ fun CaptainSmartProApp(
                         Row(modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.AdminPanelSettings, contentDescription = null, tint = NavyBg, modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(3.dp))
-                            Text("ADMIN", color = NavyBg, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                            Text(if (isAdminScreen) "RIDER" else "ADMIN", color = NavyBg, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                         }
                     }
 
-                    Surface(
-                        color = if (otpVerified) GreenBtn else NavyField,
-                        shape = RoundedCornerShape(7.dp),
-                        modifier = Modifier.border(1.dp, GoldAccent, RoundedCornerShape(7.dp)).clickable {
-                            otpPhoneInput = currentRider.phone
-                            showOtpLoginDialog = true
+                    if (!isAdminScreen) {
+                        Box(
+                            modifier = Modifier.size(28.dp).clip(CircleShape).background(GoldAccent),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(currentRider.name.firstOrNull()?.uppercaseChar()?.toString() ?: "R", color = NavyBg, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                         }
-                    ) {
-                        Text(
-                            text = if (otpVerified) "OTP ✓" else "OTP",
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 10.sp,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp)
-                        )
                     }
 
                     Column {
@@ -758,8 +796,6 @@ fun CaptainSmartProApp(
 
                 DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }, containerColor = NavyPanel) {
                     if (!isAdminScreen) {
-                        MenuRow(Icons.Default.Sms, "OTP Mobile Login") { showMenu = false; otpPhoneInput = currentRider.phone; showOtpLoginDialog = true }
-                        MenuRow(Icons.Default.Person, "My Profile / Login") { showMenu = false; screen = AppScreen.RIDER_HOME }
                         MenuRow(Icons.Default.QrCode2, "Subscription Plan & QR") { showMenu = false; screen = AppScreen.SUBSCRIPTION_QR }
                         MenuRow(Icons.Default.Notifications, if (unreadNotifCount > 0) "Notifications (24h) • $unreadNotifCount" else "Notifications (24h)") {
                             showMenu = false; unreadNotifCount = 0; screen = AppScreen.NOTIFICATIONS
@@ -784,9 +820,9 @@ fun CaptainSmartProApp(
                         MenuRow(Icons.Default.CardGiftcard, "Refer & Earn Settings") { showMenu = false; showReferralDialog = true }
                         MenuRow(Icons.Default.Timer, "Free Trial Days") { showMenu = false; showTrialDialog = true }
                         MenuRow(Icons.Default.Edit, "Edit About Text") { showMenu = false; showAboutDialog = true }
-                        MenuRow(Icons.Default.Chat, "Live Chat") { showMenu = false; screen = AppScreen.LIVE_CHAT }
+                        // Keep Live Chat inside Admin scope (do NOT switch to Rider Panel)
+                        MenuRow(Icons.Default.Chat, "Live Chat (Admin)") { showMenu = false; chatTargetGroup = false; screen = AppScreen.LIVE_CHAT }
                         MenuRow(Icons.Default.Language, "Language ($selectedLanguage)") { showMenu = false; showLangDialog = true }
-                        MenuRow(Icons.Default.DirectionsBike, "Rider Panel") { showMenu = false; screen = AppScreen.RIDER_HOME }
                     }
                 }
             }
@@ -797,7 +833,6 @@ fun CaptainSmartProApp(
                         ui = ui,
                         rider = currentRider,
                         unlocked = riderUnlocked,
-                        otpVerified = otpVerified,
                         todayEarningRupees = todayEarningRupees,
                         activeNotice = activeNotice,
                         activeNoticeAtMillis = activeNoticeAtMillis,
@@ -823,14 +858,17 @@ fun CaptainSmartProApp(
                             SocialLinkItem("Instagram", "I", Color(0xFFE1306C), socialIg),
                             SocialLinkItem("Twitter", "X", Color(0xFF1DA1F2), socialX)
                         ),
-                        onOpenOtpLogin = { otpPhoneInput = currentRider.phone; showOtpLoginDialog = true },
-                        onSelectVehicle = { veh ->
-                            riders = riders.map { if (it.id == currentRider.id) it.copy(vehicle = veh) else it }
-                        },
                         onRechargeClick = { screen = AppScreen.SUBSCRIPTION_QR },
-                        onOpenAccessibility = { runCatching { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } },
-                        onOpenBattery = { runCatching { context.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)) } },
+                        onOpenAccessibility = {
+                            onSpeak("Accessibility", activeLocale)
+                            runCatching { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                        },
+                        onOpenBattery = {
+                            onSpeak("Battery", activeLocale)
+                            runCatching { context.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)) }
+                        },
                         onOpenOverlay = {
+                            onSpeak("Overlay", activeLocale)
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                                 runCatching {
                                     context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
@@ -841,9 +879,9 @@ fun CaptainSmartProApp(
                         onPickupChange = { pickupMax = it },
                         onDropChange = { dropMax = it },
                         onFareChange = { minFareTip = it },
-                        onPickupCapToggle = { pickupCapEnabled = it },
-                        onDropCapToggle = { dropCapEnabled = it },
-                        onMinFareToggle = { minFareEnabled = it },
+                        onPickupCapToggle = { pickupCapEnabled = it; onSpeak(if (it) "Pickup filter on" else "Pickup filter off", activeLocale) },
+                        onDropCapToggle = { dropCapEnabled = it; onSpeak(if (it) "Drop filter on" else "Drop filter off", activeLocale) },
+                        onMinFareToggle = { minFareEnabled = it; onSpeak(if (it) "Fare filter on" else "Fare filter off", activeLocale) },
                         onOnlyRapidoChange = { onlyRapido = it; onSpeak(if (it) "Only Rapido on" else "All apps", activeLocale) },
                         onOlaUberChange = { olaUberEnabled = it; onSpeak(if (it) "Ola Uber on" else "Ola Uber off", activeLocale) },
                         onTtsChange = { enabled ->
@@ -958,8 +996,8 @@ fun CaptainSmartProApp(
                                 else Toast.makeText(context, "Waiting for Admin group call invite", Toast.LENGTH_SHORT).show()
                             },
                             onDraftChange = { draftChat = it },
-                            onBack = { screen = if (riderUnlocked) AppScreen.RIDER_HOME else AppScreen.SUBSCRIPTION_QR },
-                            onGoRiderHome = { screen = AppScreen.RIDER_HOME },
+                            onBack = { screen = if (isAdminScreen) AppScreen.ADMIN_DASHBOARD else if (riderUnlocked) AppScreen.RIDER_HOME else AppScreen.SUBSCRIPTION_QR },
+                            onGoRiderHome = { screen = if (isAdminScreen) AppScreen.ADMIN_DASHBOARD else AppScreen.RIDER_HOME },
                             onPickMedia = { mediaPickerLauncher.launch("*/*") },
                             onAudioRec = {
                                 if (!isRecordingAudio) {
@@ -1174,15 +1212,14 @@ fun CaptainSmartProApp(
                     AppScreen.ADMIN_DASHBOARD -> AdminDashboardScreen(
                         riders = riders,
                         adminOnline = adminOnline,
-                        onToggleAdminOnline = { adminOnline = !adminOnline },
+                        onToggleAdminOnline = { adminOnline = !adminOnline; onSpeak(if (adminOnline) "Admin online" else "Admin offline", activeLocale) },
                         todayRides = todayRideCount,
                         todayEarning = todayEarningRupees,
                         allTodayEarning = allTodayEarningRupees,
-                        qrLabel = adminQrLabel,
+                        totalAcceptedRides = riders.sumOf { it.totalRides },
                         qrBitmap = adminQrBitmap,
                         groupInviteCallActive = groupInviteCallActive,
                         onToggleGroupInviteCall = { groupInviteCallActive = !groupInviteCallActive },
-                        onUploadQr = { qrPickerLauncher.launch("image/*") },
                         activeNotice = activeNotice,
                         noticeInput = noticeText,
                         socialLinks = listOf(
@@ -1205,7 +1242,6 @@ fun CaptainSmartProApp(
                             }
                         },
                         onClearNotice = { activeNotice = ""; activeNoticeAtMillis = 0L; prefs.edit().remove("public_notice_24h").apply() },
-                        onOpenUpiQr = { showQrDialog = true },
                         onOpenLinks = { showSocialEditDialog = true },
                         onOpenRiders = { mode -> riderFilterMode = mode; screen = AppScreen.ADMIN_RIDERS },
                         onOpenSocial = { url -> RiderSyncHelper.openSocialLink(context, url) }
@@ -1258,7 +1294,7 @@ fun CaptainSmartProApp(
             }
         }
 
-        // OTP Mobile Login Dialog
+        // OTP Mobile Login Dialog (kept accessible from initial setup if needed)
         if (showOtpLoginDialog) {
             AlertDialog(
                 onDismissRequest = { showOtpLoginDialog = false },
@@ -1493,8 +1529,7 @@ fun CaptainSmartProApp(
                                     selectedLanguage = lang
                                     prefs.edit().putString("selected_language", lang).apply()
                                     showLangDialog = false
-                                    screen = AppScreen.RIDER_HOME
-                                    onSpeak("${stringsForLanguage(lang).homeTitle}. ${ttsMessageForKey(lang, "welcome")}", localeForLanguage(lang))
+                                    onSpeak(ttsMessageForKey(lang, "welcome"), localeForLanguage(lang))
                                 }.padding(horizontal = 8.dp, vertical = 7.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
@@ -1556,10 +1591,9 @@ fun CaptainSmartProApp(
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         OutlinedTextField(value = oldRiderPlanDays, onValueChange = { oldRiderPlanDays = it }, label = { Text("Old Rider Days", color = GoldSoft, fontSize = 10.sp) }, textStyle = TextStyle(color = Color.White, fontSize = 13.sp), colors = whiteFieldColors())
                         OutlinedTextField(value = newRiderPlanDays, onValueChange = { newRiderPlanDays = it }, label = { Text("New Rider Days", color = GoldSoft, fontSize = 10.sp) }, textStyle = TextStyle(color = Color.White, fontSize = 13.sp), colors = whiteFieldColors())
-                        OutlinedTextField(value = referralBonusDays, onValueChange = { referralBonusDays = it }, label = { Text("Bonus Days", color = GoldSoft, fontSize = 10.sp) }, textStyle = TextStyle(color = Color.White, fontSize = 13.sp), colors = whiteFieldColors())
                     }
                 },
-                confirmButton = { Button(onClick = { prefs.edit().putString("old_rider_plan_days", oldRiderPlanDays).putString("new_rider_plan_days", newRiderPlanDays).putString("referral_bonus_days", referralBonusDays).apply(); showReferralDialog = false }) { Text("SAVE") } }
+                confirmButton = { Button(onClick = { prefs.edit().putString("old_rider_plan_days", oldRiderPlanDays).putString("new_rider_plan_days", newRiderPlanDays).apply(); showReferralDialog = false }) { Text("SAVE") } }
             )
         }
 
@@ -1590,7 +1624,14 @@ fun CaptainSmartProApp(
                 },
                 confirmButton = {
                     Button(onClick = {
-                        prefs.edit().putString("social_fb", socialFb).putString("social_wa", socialWa).putString("social_tg", socialTg).putString("social_yt", socialYt).putString("social_ig", socialIg).putString("social_x", socialX).apply()
+                        prefs.edit()
+                            .putString("social_fb", socialFb.trim())
+                            .putString("social_wa", socialWa.trim())
+                            .putString("social_tg", socialTg.trim())
+                            .putString("social_yt", socialYt.trim())
+                            .putString("social_ig", socialIg.trim())
+                            .putString("social_x", socialX.trim())
+                            .apply()
                         showSocialEditDialog = false
                         Toast.makeText(context, "Social links saved", Toast.LENGTH_SHORT).show()
                     }) { Text("SAVE") }
@@ -1624,7 +1665,6 @@ private fun RiderHomeCompactScreen(
     ui: UiStrings,
     rider: RiderAccount,
     unlocked: Boolean,
-    otpVerified: Boolean,
     todayEarningRupees: Int,
     activeNotice: String,
     activeNoticeAtMillis: Long,
@@ -1643,8 +1683,6 @@ private fun RiderHomeCompactScreen(
     parcelOnlyOn: Boolean,
     overlayGranted: Boolean,
     socialLinks: List<SocialLinkItem>,
-    onOpenOtpLogin: () -> Unit,
-    onSelectVehicle: (RiderVehicleType) -> Unit,
     onRechargeClick: () -> Unit,
     onOpenAccessibility: () -> Unit,
     onOpenBattery: () -> Unit,
@@ -1667,65 +1705,44 @@ private fun RiderHomeCompactScreen(
 ) {
     val context = LocalContext.current
     Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 5.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
         val noticeValid = activeNotice.isNotBlank() && (System.currentTimeMillis() - activeNoticeAtMillis) < TimeUnit.HOURS.toMillis(24L)
         if (noticeValid) {
             Row(
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Color(0xFF78350F)).border(1.dp, GoldAccent, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 6.dp),
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Color(0xFF78350F)).border(1.dp, GoldAccent, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text("Notice: $activeNotice", color = GoldSoft, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             }
         }
 
-        Column(
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(NavyPanel).border(1.dp, BorderGold, RoundedCornerShape(8.dp)).padding(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+        // Compact Rider Profile Card (vehicle locked after creation; no Change OTP button)
+        Row(
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(NavyPanel).border(1.dp, BorderGold, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(modifier = Modifier.clickable {
+            Box(
+                modifier = Modifier.size(34.dp).clip(CircleShape).background(Brush.verticalGradient(listOf(GoldAccent, Color(0xFF9A6B11)))).clickable {
                     val ok = saveMediaToGallery(context, null, android.R.drawable.ic_menu_gallery, "RiderPhoto_${rider.phone}", false)
                     Toast.makeText(context, if (ok) "Rider photo downloaded" else "Download failed", Toast.LENGTH_SHORT).show()
-                }) {
-                    Box(
-                        modifier = Modifier.size(38.dp).clip(CircleShape).background(Brush.verticalGradient(listOf(GoldAccent, Color(0xFF9A6B11)))),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(rider.name.firstOrNull()?.uppercaseChar()?.toString() ?: "R", color = NavyBg, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                    }
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("${rider.name} • ${rider.vehicle.label}", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                    Text("${rider.phone} • ${if (otpVerified) "OTP Verified" else "OTP Pending"}", color = if (otpVerified) Color(0xFF4ADE80) else GoldSoft, fontSize = 10.sp)
-                }
-                OutlinedButton(onClick = onOpenOtpLogin, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp), modifier = Modifier.height(26.dp)) {
-                    Text(if (otpVerified) "Change OTP" else "OTP Login", color = GoldAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                }
-                Button(
-                    onClick = onRechargeClick,
-                    colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = NavyBg),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                    modifier = Modifier.height(26.dp)
-                ) { Text(ui.recharge, fontWeight = FontWeight.Bold, fontSize = 10.sp) }
+                },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(rider.name.firstOrNull()?.uppercaseChar()?.toString() ?: "R", color = NavyBg, fontWeight = FontWeight.Bold, fontSize = 14.sp)
             }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
-                RiderVehicleType.entries.forEach { veh ->
-                    val selected = rider.vehicle == veh
-                    Box(
-                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(6.dp))
-                            .background(if (selected) GoldAccent else NavyField)
-                            .border(1.dp, if (selected) Color.White else BorderGold.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
-                            .clickable { onSelectVehicle(veh) }
-                            .padding(vertical = 4.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(veh.label, color = if (selected) NavyBg else Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                    }
-                }
+            Column(modifier = Modifier.weight(1f)) {
+                Text("${rider.name} • ${rider.vehicle.label}", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                Text("${rider.phone} • ${rider.validityDays}d left", color = GoldSoft, fontSize = 10.sp)
             }
+            Button(
+                onClick = onRechargeClick,
+                colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = NavyBg),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                modifier = Modifier.height(26.dp)
+            ) { Text(ui.recharge, fontWeight = FontWeight.Bold, fontSize = 10.sp) }
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
@@ -1734,15 +1751,15 @@ private fun RiderHomeCompactScreen(
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedButton(onClick = onOpenAccessibility, modifier = Modifier.weight(1f).height(30.dp), contentPadding = PaddingValues(2.dp)) { Text("Accessibility", color = Color.White, fontSize = 10.sp, maxLines = 1) }
-            OutlinedButton(onClick = onOpenBattery, modifier = Modifier.weight(1f).height(30.dp), contentPadding = PaddingValues(2.dp)) { Text("Battery", color = Color.White, fontSize = 10.sp, maxLines = 1) }
-            OutlinedButton(onClick = onOpenOverlay, modifier = Modifier.weight(1f).height(30.dp), contentPadding = PaddingValues(2.dp)) {
+            OutlinedButton(onClick = onOpenAccessibility, modifier = Modifier.weight(1f).height(28.dp), contentPadding = PaddingValues(2.dp)) { Text("Accessibility", color = Color.White, fontSize = 10.sp, maxLines = 1) }
+            OutlinedButton(onClick = onOpenBattery, modifier = Modifier.weight(1f).height(28.dp), contentPadding = PaddingValues(2.dp)) { Text("Battery", color = Color.White, fontSize = 10.sp, maxLines = 1) }
+            OutlinedButton(onClick = onOpenOverlay, modifier = Modifier.weight(1f).height(28.dp), contentPadding = PaddingValues(2.dp)) {
                 Text(if (overlayGranted) "Overlay ✓" else "Overlay", color = GoldSoft, fontSize = 10.sp, maxLines = 1)
             }
         }
 
         Row(
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(NavyPanel).padding(horizontal = 8.dp, vertical = 5.dp),
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(NavyPanel).padding(horizontal = 8.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -1778,7 +1795,7 @@ private fun RiderHomeCompactScreen(
 
         Button(
             onClick = onSavePrefs,
-            modifier = Modifier.fillMaxWidth().height(36.dp),
+            modifier = Modifier.fillMaxWidth().height(34.dp),
             colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = NavyBg)
         ) { Text(ui.savePrefs, fontWeight = FontWeight.Bold, fontSize = 11.sp) }
 
@@ -1788,39 +1805,39 @@ private fun RiderHomeCompactScreen(
 
 @Composable
 private fun CompactStat(title: String, value: String, modifier: Modifier = Modifier) {
-    Column(modifier = modifier.clip(RoundedCornerShape(8.dp)).background(NavyPanel).border(1.dp, BorderGold.copy(alpha = 0.6f), RoundedCornerShape(8.dp)).padding(vertical = 4.dp, horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(title, color = Color.LightGray, fontSize = 10.sp)
-        Text(value, color = GoldAccent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+    Column(modifier = modifier.clip(RoundedCornerShape(8.dp)).background(NavyPanel).border(1.dp, BorderGold.copy(alpha = 0.6f), RoundedCornerShape(8.dp)).padding(vertical = 3.dp, horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(title, color = Color.LightGray, fontSize = 9.sp, maxLines = 1)
+        Text(value, color = GoldAccent, fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1)
     }
 }
 
 @Composable
 private fun CompactPill(label: String, active: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Box(modifier = modifier.clip(RoundedCornerShape(7.dp)).background(if (active) GreenBtn else NavyPanel).border(1.dp, if (active) Color(0xFF4ADE80) else BorderGold.copy(alpha = 0.5f), RoundedCornerShape(7.dp)).clickable(onClick = onClick).padding(vertical = 5.dp), contentAlignment = Alignment.Center) {
+    Box(modifier = modifier.clip(RoundedCornerShape(7.dp)).background(if (active) GreenBtn else NavyPanel).border(1.dp, if (active) Color(0xFF4ADE80) else BorderGold.copy(alpha = 0.5f), RoundedCornerShape(7.dp)).clickable(onClick = onClick).padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
         Text(label, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1)
     }
 }
 
 @Composable
 private fun SwitchableInputRow(label: String, value: String, onValueChange: (String) -> Unit, capEnabled: Boolean, onCapToggle: (Boolean) -> Unit, unlocked: Boolean) {
-    Row(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(7.dp)).background(NavyPanel).padding(horizontal = 8.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(7.dp)).background(NavyPanel).padding(horizontal = 8.dp, vertical = 1.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(label, color = Color.White, fontSize = 11.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        OutlinedTextField(value = value, onValueChange = onValueChange, enabled = unlocked && capEnabled, singleLine = true, textStyle = TextStyle(color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold), colors = whiteFieldColors(), modifier = Modifier.width(68.dp).height(42.dp))
-        Switch(checked = capEnabled, onCheckedChange = onCapToggle, modifier = Modifier.height(30.dp))
+        OutlinedTextField(value = value, onValueChange = onValueChange, enabled = unlocked && capEnabled, singleLine = true, textStyle = TextStyle(color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold), colors = whiteFieldColors(), modifier = Modifier.width(66.dp).height(40.dp))
+        Switch(checked = capEnabled, onCheckedChange = onCapToggle, modifier = Modifier.height(28.dp))
     }
 }
 
 @Composable
 private fun CompactSwitch(label: String, checked: Boolean, onChecked: (Boolean) -> Unit) {
-    Row(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(7.dp)).background(NavyPanel).padding(horizontal = 8.dp, vertical = 1.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+    Row(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(7.dp)).background(NavyPanel).padding(horizontal = 8.dp, vertical = 0.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
         Text(label, color = Color.White, fontSize = 11.sp)
-        Switch(checked = checked, onCheckedChange = onChecked, modifier = Modifier.height(32.dp))
+        Switch(checked = checked, onCheckedChange = onChecked, modifier = Modifier.height(30.dp))
     }
 }
 
 @Composable
 private fun FullNameSocialBar(links: List<SocialLinkItem>, onOpen: (String) -> Unit) {
-    Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(NavyPanel).border(1.dp, BorderGold.copy(alpha = 0.5f), RoundedCornerShape(8.dp)).padding(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(NavyPanel).border(1.dp, BorderGold.copy(alpha = 0.5f), RoundedCornerShape(8.dp)).padding(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) { links.take(3).forEach { SocialChip(it, Modifier.weight(1f), onOpen) } }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) { links.drop(3).forEach { SocialChip(it, Modifier.weight(1f), onOpen) } }
     }
@@ -1828,8 +1845,8 @@ private fun FullNameSocialBar(links: List<SocialLinkItem>, onOpen: (String) -> U
 
 @Composable
 private fun SocialChip(item: SocialLinkItem, modifier: Modifier = Modifier, onOpen: (String) -> Unit) {
-    Row(modifier = modifier.padding(horizontal = 2.dp).clip(RoundedCornerShape(7.dp)).background(Brush.horizontalGradient(listOf(NavyField, item.color.copy(alpha = 0.35f)))).border(1.dp, GoldSoft.copy(alpha = 0.45f), RoundedCornerShape(7.dp)).clickable { onOpen(item.url) }.padding(horizontal = 6.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        Box(modifier = Modifier.size(18.dp).clip(CircleShape).background(item.color), contentAlignment = Alignment.Center) { Text(item.badge, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 10.sp) }
+    Row(modifier = modifier.padding(horizontal = 2.dp).clip(RoundedCornerShape(7.dp)).background(Brush.horizontalGradient(listOf(NavyField, item.color.copy(alpha = 0.35f)))).border(1.dp, GoldSoft.copy(alpha = 0.45f), RoundedCornerShape(7.dp)).clickable { onOpen(item.url) }.padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Box(modifier = Modifier.size(16.dp).clip(CircleShape).background(item.color), contentAlignment = Alignment.Center) { Text(item.badge, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 9.sp) }
         Text(item.name, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -1976,11 +1993,11 @@ private fun ReferEarnScreen(code: String, bonusDays: String, newRiderDays: Strin
 @Composable
 private fun AdminDashboardScreen(
     riders: List<RiderAccount>, adminOnline: Boolean, onToggleAdminOnline: () -> Unit,
-    todayRides: Int, todayEarning: Int, allTodayEarning: Int, qrLabel: String, qrBitmap: Bitmap?,
-    groupInviteCallActive: Boolean, onToggleGroupInviteCall: () -> Unit, onUploadQr: () -> Unit,
+    todayRides: Int, todayEarning: Int, allTodayEarning: Int, totalAcceptedRides: Int, qrBitmap: Bitmap?,
+    groupInviteCallActive: Boolean, onToggleGroupInviteCall: () -> Unit,
     activeNotice: String, noticeInput: String, socialLinks: List<SocialLinkItem>,
     onNoticeInputChange: (String) -> Unit, onPublishNotice: () -> Unit, onClearNotice: () -> Unit,
-    onOpenUpiQr: () -> Unit, onOpenLinks: () -> Unit, onOpenRiders: (String) -> Unit, onOpenSocial: (String) -> Unit
+    onOpenLinks: () -> Unit, onOpenRiders: (String) -> Unit, onOpenSocial: (String) -> Unit
 ) {
     val onlineCount = riders.count { it.isOnline }
     val offlineCount = riders.count { !it.isOnline }
@@ -1993,7 +2010,7 @@ private fun AdminDashboardScreen(
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
             CompactStat("Today Ride", "$todayRides", Modifier.weight(1f))
             CompactStat("Today Earning", "₹$todayEarning", Modifier.weight(1f))
-            CompactStat("All Today Earning", "₹$allTodayEarning", Modifier.weight(1f))
+            CompactStat("All Accepted", "$totalAcceptedRides", Modifier.weight(1f))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
             Button(onClick = { onOpenRiders("ALL") }, modifier = Modifier.weight(1f)) { Text("All Riders", fontSize = 11.sp) }
@@ -2002,7 +2019,7 @@ private fun AdminDashboardScreen(
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedButton(onClick = onUploadQr, modifier = Modifier.weight(1f)) { Text("QR: $qrLabel", color = GoldSoft, fontSize = 10.sp, maxLines = 1) }
+            CompactStat("All Today Earning", "₹$allTodayEarning", Modifier.weight(1f))
             OutlinedButton(onClick = onToggleGroupInviteCall, modifier = Modifier.weight(1f)) { Text(if (groupInviteCallActive) "Group Call ON" else "Group Call OFF", color = GoldSoft, fontSize = 10.sp) }
         }
         if (qrBitmap != null) {
@@ -2017,10 +2034,7 @@ private fun AdminDashboardScreen(
                 TextButton(onClick = onClearNotice) { Text("Remove", color = Color(0xFFFFCA5A5), fontSize = 10.sp) }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedButton(onClick = onOpenUpiQr, modifier = Modifier.weight(1f)) { Text("Plans & UPI", color = GoldSoft, fontSize = 11.sp) }
-            OutlinedButton(onClick = onOpenLinks, modifier = Modifier.weight(1f)) { Text("Social Links", color = GoldSoft, fontSize = 11.sp) }
-        }
+        OutlinedButton(onClick = onOpenLinks, modifier = Modifier.fillMaxWidth()) { Text("Social Links", color = GoldSoft, fontSize = 11.sp) }
         FullNameSocialBar(socialLinks, onOpenSocial)
     }
 }
