@@ -28,13 +28,14 @@ class RideAutoAcceptService : AccessibilityService() {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private var retryRunnable: Runnable? = null
-    private var slowRetryRunnable: Runnable? = null
     private var retryCount = 0
-    private var slowRetryStep = 0
     private var currentRetryDelayMs = 180L
     private var lastHandledSignature = ""
     private var lastHandledAtMs = 0L
     private var lastEventPkg = "com.rapido.rider"
+
+    private val minRetryDelayMs = 180L
+    private val maxRetryDelayMs = 2000L
 
     private data class RideTelemetry(
         val pickupKm: Double = 0.0,
@@ -159,8 +160,8 @@ class RideAutoAcceptService : AccessibilityService() {
             lastHandledSignature = signature
             lastHandledAtMs = now
             retryCount = 0
-            slowRetryStep = 0
-            currentRetryDelayMs = mainPrefs.getLong("auto_accept_retry_start_ms", 180L).coerceAtLeast(180L)
+            currentRetryDelayMs = mainPrefs.getLong("auto_accept_retry_start_ms", minRetryDelayMs)
+                .coerceIn(minRetryDelayMs, maxRetryDelayMs)
             cancelPendingRetries()
         }
 
@@ -202,57 +203,19 @@ class RideAutoAcceptService : AccessibilityService() {
                     return
                 }
 
-                if (retryCount < 400) {
-                    val delayMs = currentRetryDelayMs
-                    currentRetryDelayMs = (currentRetryDelayMs + 1L).coerceAtLeast(180L)
-                    mainHandler.postDelayed(this, delayMs)
-                } else {
-                    scheduleSlowBackoffLoop(parsed, platform, parcelMode)
-                }
-            }
-        }
-        retryRunnable = runnable
-        mainHandler.postDelayed(runnable, currentRetryDelayMs.coerceAtLeast(180L))
-    }
-
-    private fun scheduleSlowBackoffLoop(parsed: RideTelemetry, platform: String, parcelMode: Boolean) {
-        slowRetryRunnable?.let { mainHandler.removeCallbacks(it) }
-        val runnable = object : Runnable {
-            override fun run() {
-                val activePkg = (rootInActiveWindow?.packageName?.toString() ?: lastEventPkg).lowercase(Locale.ROOT)
-                if (!isAutoAcceptPermitted(activePkg)) {
-                    cancelPendingRetries()
-                    return
-                }
-
-                val root = rootInActiveWindow
-                val node = if (root != null) findAcceptNode(root) else null
-                retryCount += 1
-                slowRetryStep += 1
-
-                if (node != null && tryClickNodeOrGesture(node)) {
-                    sendVerifiedAccepted(parsed, platform, parcelMode, retryCount)
-                    return
-                }
-
-                val delayMs = when (slowRetryStep) {
-                    1 -> 180L
-                    2 -> 250L
-                    3 -> 500L
-                    else -> 1200L
-                }
+                // 180, 181, 182, 183... लगातार कोशिश जब तक राइड एक्सेप्ट न हो
+                val delayMs = currentRetryDelayMs.coerceIn(minRetryDelayMs, maxRetryDelayMs)
+                currentRetryDelayMs = (currentRetryDelayMs + 1L).coerceIn(minRetryDelayMs, maxRetryDelayMs)
                 mainHandler.postDelayed(this, delayMs)
             }
         }
-        slowRetryRunnable = runnable
-        mainHandler.postDelayed(runnable, 180L)
+        retryRunnable = runnable
+        mainHandler.postDelayed(runnable, currentRetryDelayMs.coerceIn(minRetryDelayMs, maxRetryDelayMs))
     }
 
     private fun cancelPendingRetries() {
         retryRunnable?.let { mainHandler.removeCallbacks(it) }
-        slowRetryRunnable?.let { mainHandler.removeCallbacks(it) }
         retryRunnable = null
-        slowRetryRunnable = null
     }
 
     private fun tryClickNodeOrGesture(node: AccessibilityNodeInfo): Boolean {
