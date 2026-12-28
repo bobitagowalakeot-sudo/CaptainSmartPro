@@ -1,148 +1,368 @@
 package com.captainsmartpro.app
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
 import android.content.Context
+import android.content.Intent
+import android.graphics.Path
+import android.graphics.Rect
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import java.util.ArrayDeque
+import java.util.Locale
+
+object AutoAcceptGateConfig {
+    @Volatile var isPlanActive: Boolean = false
+    @Volatile var autoAcceptEnabled: Boolean = false
+    @Volatile var ttsEnabled: Boolean = true
+    @Volatile var maxPickupKm: Double = 50.0
+    @Volatile var maxDropKm: Double = 100.0
+    @Volatile var minFareRupees: Int = 50
+    @Volatile var parcelOnlyMode: Boolean = false
+}
 
 class RideAutoAcceptService : AccessibilityService() {
 
-    private val handler = Handler(Looper.getMainLooper())
-    private var isRetryRunning = false
-    private var currentDelayMs = 180L
-    private var retryTask: Runnable? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var retryRunnable: Runnable? = null
+    private var slowRetryRunnable: Runnable? = null
+    private var retryCount = 0
+    private var slowRetryStep = 0
+    private var currentRetryDelayMs = 180L
+    private var lastHandledSignature = ""
+    private var lastHandledAtMs = 0L
+    private var lastEventPkg = "com.rapido.rider"
+
+    private data class RideTelemetry(
+        val pickupKm: Double = 0.0,
+        val dropKm: Double = 0.0,
+        val totalFare: Double = 0.0
+    )
 
     private val blockedKeywords = setOf(
         "reject", "decline", "cancel", "close", "dismiss", "skip", "ignore", "no thanks",
         "अस्वीकार", "रद्द", "निरस्त", "बंद करें", "छोड़ें", "मना करें",
-        "অস্বীকাৰ", "বাতিল", "বন্ধ কৰক", "বাদ দিয়ক",
+        "অস্বীকার", "বাতিল", "বন্ধ কৰক", "বাদ দিয়ক",
         "প্রত্যাখ্যান", "বাতিল", "বন্ধ করুন", "বাদ দিন",
-        "नकारा", "रद्द", "बंद करा", "वगळा",
         "நிராகரி", "ரத்து", "மூடு", "தவிர்",
         "తిరస్కరించండి", "రద్దు", "మూసివేయండి", "వదిలేయండి",
-        "ತಿರಸ್ಕರಿಸಿ", "ರದ್ದು", "ಮುಚ್ಚಿ", "ಬಿಟ್ಟುಬಿಡಿ",
+        "ನಿರಾಕರಿಸಿ", "ರದ್ದು", "ಮುಚ್ಚಿ", "ಬಿಟ್ಟುಬಿಡಿ",
         "നിരസിക്കുക", "റദ്ദാക്കുക", "അടയ്ക്കുക", "ഒഴിവാക്കുക",
+        "नाकार", "रद्द", "बंद करा", "वगळा",
         "નકારો", "રદ", "બંધ કરો", "છોડો",
-        "ਰੱਦ ਕਰੋ", "ਇਨਕਾਰ", "ਬੰਦ ਕਰੋ", "ਛੱਡੋ",
-        "ପ୍ରତ୍ୟାଖ୍ୟାନ", "ବାତିଲ", "ବନ୍ଦ କରନ୍ତୁ", "ଛାଡ଼ନ୍ତୁ",
-        "مسترد", "منسوخ", "بند کریں"
+        "ਰੱਦ ਕਰੋ", "ਮਨਜ਼ੂਰ ਨਹੀਂ", "ਬੰਦ ਕਰੋ",
+        "अस्वीकार", "रद्द", "बंद", "खारिज", "ନାକଚ", "বাতিল", "নালাগে"
     )
 
-    private val acceptKeywords = setOf(
-        "accept", "accept ride", "accept order", "confirm", "match", "claim",
-        "take order", "book", "go online", "got it",
-        "स्वीकार करें", "राइड स्वीकार करें", "ऑर्डर लें", "पुष्टि करें", "मैच", "मिलान", "मानें",
-        "গ্ৰহণ কৰক", "নিশ্চিত কৰক", "মিল", "মেচ", "মানি লওক",
-        "গ্রহণ করুন", "নিশ্চিত করুন", "ম্যাচ", "মিল", "মেনে নিন",
-        "स्वीकारा", "राइड स्वीकारा", "खात्री करा", "मॅच", "जुळवा",
-        "ஏற்கவும்", "ஏற்றுக்கொள்", "உறுதி செய்", "பொருத்தம்",
-        "అంగీకరించండి", "నిర్ధారించండి", "సరిపోలిక",
-        "ಒಪ್ಪಿಕೊಳ್ಳಿ", "ಖಚಿತಪಡಿಸಿ", "ಹೊಂದಾಣಿಕೆ",
-        "സ്വീകരിക്കുക", "ഉറപ്പാക്കുക", "പൊരുത്തം",
-        "સ્વીકારો", "ખાતરી કરો", "મેળ", "મેચ",
-        "ਸਵੀਕਾਰ ਕਰੋ", "ਪੁਸ਼ਟੀ ਕਰੋ", "ਮੇਲ", "ਮੈਚ",
-        "ଗ୍ରହଣ କରନ୍ତୁ", "ନିଶ୍ଚିତ କରନ୍ତୁ", "ମେଳ",
-        "قبول کریں", "تصدیق کریں", "میچ", "مطابقت"
+    private val acceptKeywords = listOf(
+        "accept", "accept ride", "accept order", "accept trip",
+        "confirm", "confirm ride", "confirm booking", "match", "match ride", "book", "claim", "take order", "go online", "got it",
+        "स्वीकार", "राइड स्वीकार", "ऑर्डर स्वीकार", "कन्फर्म", "कन्फर्म करें", "मैच", "मिलान", "मानें",
+        "स्वीकारा", "मान्य करा", "पुष्टी करा", "मॅच", "मंजूर करा", "कबूल",
+        "સ્વીકાર", "પુષ્ટિ", "મેચ",
+        "ਪ੍ਰਵਾਨ", "ਪੁਸ਼ਟੀ", "ਮੈਚ",
+        "গ্রহণ", "আসুন", "বুক", "নিশ্চিত", "ম্যাচ", "গ্ৰহণ", "নিৰ্দিষ্ট কৰক", "মিল",
+        "ஏற்க", "ஏற்றுக்கொள்", "பயணத்தை ஏற்க", "உறுதி", "பொருத்தம்",
+        "అంగీకరించు", "రైడ్ అంగీకరించు", "నిర్ధారించు", "సరిపోలిక",
+        "ಒಪ್ಪಿಕೊಳ್ಳಿ", "ದೃಢೀಕರಿಸಿ", "ಹೊಂದಾಣಿಕೆ",
+        "സ്വീകരിക്കുക", "സ്ഥിരീകരിക്കുക", "പൊരുത്തം",
+        "ଗ୍ରହଣ", "ନିଶ୍ଚିତ", "ସଂଯୋଗ",
+        "قبول", "تصدیق", "منظور",
+        "गृह्णातु", "स्वीकरोतु"
     )
+
+    private fun isAutoAcceptPermitted(pkg: String): Boolean {
+        val cspPrefs = getSharedPreferences("csp_prefs", Context.MODE_PRIVATE)
+        val mainPrefs = getSharedPreferences("captain_smart_pro_prefs", Context.MODE_PRIVATE)
+
+        val planExpiresAt = cspPrefs.getLong("plan_expires_at", 0L)
+        if (planExpiresAt > 0L && planExpiresAt <= System.currentTimeMillis()) return false
+
+        val autoAcceptOn = mainPrefs.getBoolean(
+            "auto_accept_on",
+            cspPrefs.getBoolean("auto_accept_on", AutoAcceptGateConfig.autoAcceptEnabled)
+        )
+        val matchEnabled = mainPrefs.getBoolean("match_button_enabled", true)
+        if (!AutoAcceptGateConfig.isPlanActive && !autoAcceptOn) return false
+        if (!autoAcceptOn || !matchEnabled) return false
+
+        if (pkg.isNotBlank()) {
+            val isRapido = pkg.contains("rapido")
+            val isOlaUber = pkg.contains("ola") || pkg.contains("uber")
+            val onlyRapido = mainPrefs.getBoolean("only_rapido", cspPrefs.getBoolean("only_rapido", true))
+            val olaUberEnabled = mainPrefs.getBoolean("ola_uber_enabled", cspPrefs.getBoolean("ola_uber_enabled", false))
+
+            if (onlyRapido && !isRapido && !olaUberEnabled) return false
+            if (!onlyRapido && !olaUberEnabled && isOlaUber) return false
+        }
+        return true
+    }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        val prefs = getSharedPreferences("captain_smart_prefs", Context.MODE_PRIVATE)
-        if (!prefs.getBoolean("auto_accept_enabled", false)) {
-            stopIncrementalRetry()
+        if (event == null) return
+
+        val pkg = (event.packageName?.toString() ?: "").lowercase(Locale.ROOT)
+        if (pkg.isNotBlank()) lastEventPkg = pkg
+
+        if (!isAutoAcceptPermitted(lastEventPkg)) {
+            cancelPendingRetries()
             return
         }
 
-        val onlyRapido = prefs.getBoolean("only_rapido", false)
-        val olaUberEnabled = prefs.getBoolean("ola_uber_enabled", true)
-        val pkg = event?.packageName?.toString()?.lowercase().orEmpty()
+        val root = rootInActiveWindow ?: return
+        val texts = mutableListOf<String>()
+        collectTexts(root, texts)
+        val joinedText = texts.joinToString(" | ")
+        val lowerText = joinedText.lowercase(Locale.ROOT)
 
-        if (onlyRapido && pkg.isNotEmpty() && !pkg.contains("rapido")) return
-        if (!onlyRapido && !olaUberEnabled && (pkg.contains("ola") || pkg.contains("uber"))) return
+        val mainPrefs = getSharedPreferences("captain_smart_pro_prefs", Context.MODE_PRIVATE)
+        val cspPrefs = getSharedPreferences("csp_prefs", Context.MODE_PRIVATE)
 
-        if (!isRetryRunning) {
-            currentDelayMs = prefs.getInt("retry_start_ms", 180).toLong().coerceAtLeast(180L)
-            startIncrementalRetry()
+        val parsed = parseRideTelemetry(joinedText)
+        val parcelMode = mainPrefs.getBoolean(
+            "parcel_only_mode",
+            cspPrefs.getBoolean("parcel_on", AutoAcceptGateConfig.parcelOnlyMode)
+        )
+        val isParcelRide = lowerText.contains("parcel") || lowerText.contains("package") || joinedText.contains("पार्सल")
+        if (parcelMode && !isParcelRide && lowerText.contains("passenger")) {
+            return
+        }
+
+        val pickupFilterOn = cspPrefs.getBoolean("pickup_filter_on", true)
+        val maxPickupKm = mainPrefs.getString("pickup_max", null)?.toDoubleOrNull()
+            ?: cspPrefs.getString("pickup_km", null)?.toDoubleOrNull()
+            ?: AutoAcceptGateConfig.maxPickupKm
+
+        val dropFilterOn = cspPrefs.getBoolean("drop_filter_on", true)
+        val maxDropKm = mainPrefs.getString("drop_max", null)?.toDoubleOrNull()
+            ?: cspPrefs.getString("drop_km", null)?.toDoubleOrNull()
+            ?: AutoAcceptGateConfig.maxDropKm
+
+        val minFareFilterOn = cspPrefs.getBoolean("min_fare_filter_on", true)
+        val minFare = mainPrefs.getString("min_fare_tip", null)?.toIntOrNull()
+            ?: cspPrefs.getString("min_fare", null)?.toIntOrNull()
+            ?: AutoAcceptGateConfig.minFareRupees
+
+        if (pickupFilterOn && parsed.pickupKm > 0.0 && maxPickupKm > 0.0 && parsed.pickupKm > maxPickupKm) return
+        if (dropFilterOn && parsed.dropKm > 0.0 && maxDropKm > 0.0 && parsed.dropKm > maxDropKm) return
+        if (minFareFilterOn && parsed.totalFare > 0.0 && minFare > 0 && parsed.totalFare < minFare.toDouble()) return
+
+        val targetNode = findAcceptNode(root) ?: return
+        val platform = detectPlatform(lastEventPkg)
+        val signature = "${platform}_${parsed.pickupKm}_${parsed.dropKm}_${parsed.totalFare}_${targetNode.text}"
+        val now = System.currentTimeMillis()
+
+        if (signature != lastHandledSignature || (now - lastHandledAtMs) > 3500L) {
+            lastHandledSignature = signature
+            lastHandledAtMs = now
+            retryCount = 0
+            slowRetryStep = 0
+            currentRetryDelayMs = mainPrefs.getLong("auto_accept_retry_start_ms", 180L).coerceAtLeast(180L)
+            cancelPendingRetries()
+        }
+
+        if (tryClickNodeOrGesture(targetNode)) {
+            sendVerifiedAccepted(parsed, platform, parcelMode, retryCount + 1)
+            return
+        }
+
+        if (retryRunnable == null) {
+            scheduleRetryLoop(parsed, platform, parcelMode)
         }
     }
 
-    private fun startIncrementalRetry() {
-        isRetryRunning = true
-        retryTask?.let { handler.removeCallbacks(it) }
+    private fun detectPlatform(pkg: String): String {
+        val p = pkg.lowercase(Locale.ROOT)
+        return when {
+            p.contains("ola") -> "Ola"
+            p.contains("uber") -> "Uber"
+            else -> "Rapido"
+        }
+    }
 
+    private fun scheduleRetryLoop(parsed: RideTelemetry, platform: String, parcelMode: Boolean) {
+        cancelPendingRetries()
         val runnable = object : Runnable {
             override fun run() {
-                val prefs = getSharedPreferences("captain_smart_prefs", Context.MODE_PRIVATE)
-                if (!prefs.getBoolean("auto_accept_enabled", false)) {
-                    stopIncrementalRetry()
+                val activePkg = (rootInActiveWindow?.packageName?.toString() ?: lastEventPkg).lowercase(Locale.ROOT)
+                if (!isAutoAcceptPermitted(activePkg)) {
+                    cancelPendingRetries()
                     return
                 }
 
-                val clicked = tryClickAccept(rootInActiveWindow)
-                if (clicked) {
-                    stopIncrementalRetry()
+                val root = rootInActiveWindow
+                val node = if (root != null) findAcceptNode(root) else null
+                retryCount += 1
+
+                if (node != null && tryClickNodeOrGesture(node)) {
+                    sendVerifiedAccepted(parsed, platform, parcelMode, retryCount)
                     return
                 }
 
-                val nextDelay = currentDelayMs
-                currentDelayMs += 1L
-                handler.postDelayed(this, nextDelay)
+                if (retryCount < 400) {
+                    val delayMs = currentRetryDelayMs
+                    currentRetryDelayMs = (currentRetryDelayMs + 1L).coerceAtLeast(180L)
+                    mainHandler.postDelayed(this, delayMs)
+                } else {
+                    scheduleSlowBackoffLoop(parsed, platform, parcelMode)
+                }
             }
         }
-        retryTask = runnable
-        handler.postDelayed(runnable, currentDelayMs)
+        retryRunnable = runnable
+        mainHandler.postDelayed(runnable, currentRetryDelayMs.coerceAtLeast(180L))
     }
 
-    private fun stopIncrementalRetry() {
-        isRetryRunning = false
-        retryTask?.let { handler.removeCallbacks(it) }
-        retryTask = null
+    private fun scheduleSlowBackoffLoop(parsed: RideTelemetry, platform: String, parcelMode: Boolean) {
+        slowRetryRunnable?.let { mainHandler.removeCallbacks(it) }
+        val runnable = object : Runnable {
+            override fun run() {
+                val activePkg = (rootInActiveWindow?.packageName?.toString() ?: lastEventPkg).lowercase(Locale.ROOT)
+                if (!isAutoAcceptPermitted(activePkg)) {
+                    cancelPendingRetries()
+                    return
+                }
+
+                val root = rootInActiveWindow
+                val node = if (root != null) findAcceptNode(root) else null
+                retryCount += 1
+                slowRetryStep += 1
+
+                if (node != null && tryClickNodeOrGesture(node)) {
+                    sendVerifiedAccepted(parsed, platform, parcelMode, retryCount)
+                    return
+                }
+
+                val delayMs = when (slowRetryStep) {
+                    1 -> 180L
+                    2 -> 250L
+                    3 -> 500L
+                    else -> 1200L
+                }
+                mainHandler.postDelayed(this, delayMs)
+            }
+        }
+        slowRetryRunnable = runnable
+        mainHandler.postDelayed(runnable, 180L)
     }
 
-    private fun tryClickAccept(root: AccessibilityNodeInfo?): Boolean {
-        if (root == null) return false
-        return traverseAndClick(root)
+    private fun cancelPendingRetries() {
+        retryRunnable?.let { mainHandler.removeCallbacks(it) }
+        slowRetryRunnable?.let { mainHandler.removeCallbacks(it) }
+        retryRunnable = null
+        slowRetryRunnable = null
     }
 
-    private fun traverseAndClick(node: AccessibilityNodeInfo): Boolean {
-        val rawLabel = (node.text?.toString() ?: node.contentDescription?.toString().orEmpty())
+    private fun tryClickNodeOrGesture(node: AccessibilityNodeInfo): Boolean {
+        val label = (node.text?.toString() ?: node.contentDescription?.toString().orEmpty())
             .trim()
-            .lowercase()
+            .lowercase(Locale.ROOT)
+        if (blockedKeywords.any { label.contains(it.lowercase(Locale.ROOT)) }) return false
 
-        if (rawLabel.isNotEmpty()) {
-            val isBlocked = blockedKeywords.any { rawLabel.contains(it.lowercase()) }
-            val isMatch = acceptKeywords.any { key ->
-                val k = key.lowercase()
-                rawLabel == k || rawLabel.contains(k)
-            }
-
-            if (!isBlocked && isMatch) {
-                var target: AccessibilityNodeInfo? = node
-                while (target != null && !target.isClickable) {
-                    target = target.parent
-                }
-                if (target != null && target.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
-                    return true
-                }
-            }
+        if (node.isClickable && node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+            return true
         }
-
-        for (i in 0 until node.childCount) {
-            val child = node.getChild(i) ?: continue
-            if (traverseAndClick(child)) {
+        var parent = node.parent
+        var depth = 0
+        while (parent != null && depth < 5) {
+            if (parent.isClickable && parent.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
                 return true
+            }
+            parent = parent.parent
+            depth++
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            val rect = Rect()
+            node.getBoundsInScreen(rect)
+            if (rect.width() > 0 && rect.height() > 0) {
+                val cx = rect.exactCenterX()
+                val cy = rect.exactCenterY()
+                val path = Path().apply { moveTo(cx, cy) }
+                val gesture = GestureDescription.Builder()
+                    .addStroke(GestureDescription.StrokeDescription(path, 0L, 120L))
+                    .build()
+                return dispatchGesture(gesture, null, null)
             }
         }
         return false
     }
 
+    private fun findAcceptNode(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        while (queue.isNotEmpty()) {
+            val current = queue.removeFirst()
+            val label = (current.text?.toString() ?: current.contentDescription?.toString().orEmpty())
+                .trim()
+                .lowercase(Locale.ROOT)
+            val isBlocked = blockedKeywords.any { label.contains(it.lowercase(Locale.ROOT)) }
+            if (label.isNotEmpty() && !isBlocked && acceptKeywords.any { kw -> label == kw || label.contains(kw) }) {
+                return current
+            }
+            val count = current.childCount
+            for (i in 0 until count) {
+                current.getChild(i)?.let { queue.add(it) }
+            }
+        }
+        return null
+    }
+
+    private fun collectTexts(node: AccessibilityNodeInfo, out: MutableList<String>) {
+        node.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { out.add(it) }
+        node.contentDescription?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { out.add(it) }
+        val count = node.childCount
+        for (i in 0 until count) {
+            node.getChild(i)?.let { collectTexts(it, out) }
+        }
+    }
+
+    private fun parseRideTelemetry(text: String): RideTelemetry {
+        val kmRegex = Regex("""(\d+(?:\.\d+)?)\s*(?:km|KM|किमी|किमी\.|कमी|kms?)""")
+        val kmMatches = kmRegex.findAll(text)
+            .mapNotNull { it.groupValues.getOrNull(1)?.toDoubleOrNull() }
+            .toList()
+        val pickupKm = kmMatches.getOrNull(0) ?: 0.0
+        val dropKm = kmMatches.getOrNull(1) ?: 0.0
+
+        val fareRegex = Regex("""(?:₹|Rs\.?|INR)\s*(\d+(?:\.\d+)?)""", RegexOption.IGNORE_CASE)
+        val fareMatches = fareRegex.findAll(text)
+            .mapNotNull { it.groupValues.getOrNull(1)?.toDoubleOrNull() }
+            .toList()
+        val totalFare = fareMatches.maxOrNull() ?: 0.0
+
+        return RideTelemetry(pickupKm = pickupKm, dropKm = dropKm, totalFare = totalFare)
+    }
+
+    private fun sendVerifiedAccepted(parsed: RideTelemetry, platform: String, parcelMode: Boolean, attempts: Int) {
+        val mainPrefs = getSharedPreferences("captain_smart_pro_prefs", Context.MODE_PRIVATE)
+        val lang = mainPrefs.getString("selected_language", "English") ?: "English"
+        val ttsMsg = IndianLanguagesSupport.resolveOption(lang).rideAcceptedMsg
+
+        val intent = Intent("$packageName.ACTION_RIDE_ACCEPTED").apply {
+            setPackage(packageName)
+            putExtra("verified_original", true)
+            putExtra("platform", platform)
+            putExtra("ride_id", "${platform.lowercase(Locale.ROOT)}_${System.currentTimeMillis()}")
+            putExtra("pickup_km", parsed.pickupKm)
+            putExtra("drop_km", parsed.dropKm)
+            putExtra("fare", parsed.totalFare)
+            putExtra("tip", 0)
+            putExtra("parcel_mode", parcelMode)
+            putExtra("retry_attempts", attempts)
+            putExtra("tts_message", ttsMsg)
+        }
+        sendBroadcast(intent)
+        cancelPendingRetries()
+    }
+
     override fun onInterrupt() {
-        stopIncrementalRetry()
+        cancelPendingRetries()
     }
 
     override fun onDestroy() {
-        stopIncrementalRetry()
+        cancelPendingRetries()
         super.onDestroy()
     }
 }
