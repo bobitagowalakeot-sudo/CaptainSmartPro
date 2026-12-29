@@ -7,9 +7,11 @@ import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.ValueEventListener
+import java.util.LinkedHashMap
 
 object RiderSyncHelper {
-    private const val DB_URL = "https://captain-smart-pro-default-rtdb.asia-southeast1.firebasedatabase.app"
+    private const val DB_URL =
+        "https://captain-smart-pro-default-rtdb.asia-southeast1.firebasedatabase.app"
     private const val ONLINE_WINDOW_MS = 3L * 60L * 1000L
 
     private val db by lazy {
@@ -31,18 +33,22 @@ object RiderSyncHelper {
     data class RiderRow(
         val key: String,
         val phone: String,
-        val name: String,
+        val name: String = "",
         val vehicle: String = "Bike",
         val photoUrl: String = "",
         val validityDays: Int = 0,
         val referralCount: Int = 0,
         val isBlocked: Boolean = false,
-        val isOnline: Boolean = false
+        val isOnline: Boolean = false,
+        val lat: Double? = null,
+        val lng: Double? = null,
+        val gpsUpdatedAt: Long = 0L,
+        val movementState: String = "Stationary"
     )
 
     fun normalizePhone(raw: String): String {
         val digits = raw.filter { it.isDigit() }
-        return if (digits.length >= 10) digits.takeLast(10) else digits
+        return if (digits.length > 10) digits.takeLast(10) else digits
     }
 
     fun saveRiderAccount(
@@ -111,9 +117,7 @@ object RiderSyncHelper {
                 }
                 val map = mutableMapOf<String, Any?>()
                 snapshot.children.forEach { child ->
-                    child.key?.let { key ->
-                        map[key] = child.value
-                    }
+                    child.key?.let { key -> map[key] = child.value }
                 }
                 onUpdate(map)
             }
@@ -135,7 +139,6 @@ object RiderSyncHelper {
         }
     }
 
-    // 1. सभी राइडर्स (root `riders` + fallback `captain_smart_pro/riders`, असली Online heartbeat के साथ)
     fun listenAllRiders(onResult: (List<RiderRow>) -> Unit): ValueEventListener {
         val rootRidersRef = db.child("riders")
         val legacyRidersRef = db.child("captain_smart_pro").child("riders")
@@ -174,8 +177,8 @@ object RiderSyncHelper {
                         ?: "Bike"
 
                     val photoUrl = child.child("photoUrl").getValue(String::class.java)?.trim().orEmpty()
-                        .ifBlank { child.child("avatarUrl").getValue(String::class.java)?.trim().orEmpty() }
-                        .ifBlank { child.child("photoB64").getValue(String::class.java)?.trim().orEmpty() }
+                        .ifEmpty { child.child("avatarUrl").getValue(String::class.java)?.trim().orEmpty() }
+                        .ifEmpty { child.child("photoB64").getValue(String::class.java)?.trim().orEmpty() }
 
                     val explicitValidity = readIntFlexible(child, "validityDays", "validity", "days")
                     val validity = if (explicitValidity > 0) {
@@ -199,18 +202,17 @@ object RiderSyncHelper {
 
                     val lastActive = readLongFlexible(
                         child,
-                        "lastActiveAt",
-                        "lastSeenAt",
-                        "lastSeen",
-                        "locationUpdatedAt",
-                        "heartbeatAt",
-                        "updatedAt"
+                        "lastActiveAt", "lastSeenAt", "lastSeen", "locationUpdatedAt", "heartbeatAt", "updatedAt"
                     )
-
                     val realOnline = !isBlocked && when {
                         lastActive > 0L -> rawOnline && (now - lastActive) <= ONLINE_WINDOW_MS
                         else -> rawOnline
                     }
+
+                    val lat = child.child("lat").getValue(Double::class.java)
+                    val lng = child.child("lng").getValue(Double::class.java)
+                    val gpsUpdatedAt = readLongFlexible(child, "gpsUpdatedAt", "locationUpdatedAt")
+                    val movementState = if (realOnline && lat != null && lng != null) "Live GPS" else "Stationary"
 
                     val row = RiderRow(
                         key = rawKey.ifEmpty { phone },
@@ -221,7 +223,11 @@ object RiderSyncHelper {
                         validityDays = validity,
                         referralCount = referralCount,
                         isBlocked = isBlocked,
-                        isOnline = realOnline
+                        isOnline = realOnline,
+                        lat = lat,
+                        lng = lng,
+                        gpsUpdatedAt = gpsUpdatedAt,
+                        movementState = movementState
                     )
 
                     val existing = mapByPhone[phone]
@@ -242,9 +248,7 @@ object RiderSyncHelper {
                 emitMerged()
             }
 
-            override fun onCancelled(error: DatabaseError) {
-                emitMerged()
-            }
+            override fun onCancelled(error: DatabaseError) = emitMerged()
         }
 
         val legacyListener = object : ValueEventListener {
@@ -253,9 +257,7 @@ object RiderSyncHelper {
                 emitMerged()
             }
 
-            override fun onCancelled(error: DatabaseError) {
-                emitMerged()
-            }
+            override fun onCancelled(error: DatabaseError) = emitMerged()
         }
 
         rootRidersRef.addValueEventListener(rootListener)
@@ -263,21 +265,25 @@ object RiderSyncHelper {
         return rootListener
     }
 
-    fun pushRiderHeartbeat(riderKey: String, isOnline: Boolean) {
+    fun pushRiderHeartbeat(riderKey: String, isOnline: Boolean, lat: Double? = null, lng: Double? = null) {
         val cleanKey = normalizePhone(riderKey).ifEmpty { riderKey.trim() }
-        if (cleanKey.isBlank()) return
+        if (cleanKey.isEmpty()) return
         val now = System.currentTimeMillis()
-        val updates = mapOf<String, Any>(
+        val updates = mutableMapOf<String, Any>(
             "isOnline" to isOnline,
             "online" to isOnline,
             "lastActiveAt" to now,
             "lastSeen" to now
         )
+        if (lat != null && lng != null) {
+            updates["lat"] = lat
+            updates["lng"] = lng
+            updates["gpsUpdatedAt"] = now
+        }
         db.child("riders").child(cleanKey).updateChildren(updates)
         db.child("captain_smart_pro").child("riders").child(cleanKey).updateChildren(updates)
     }
 
-    // 1b. नाम या मोबाइल नंबर से फ़िल्टर
     fun filterRiders(all: List<RiderRow>, query: String): List<RiderRow> {
         val q = query.trim().lowercase()
         if (q.isEmpty()) return all
@@ -289,20 +295,18 @@ object RiderSyncHelper {
         }
     }
 
-    // 1c. चुने हुए मोबाइल नंबरों के आधार पर कई राइडर
     fun selectRiders(all: List<RiderRow>, selectedPhones: Set<String>): List<RiderRow> {
         val normalizedSet = selectedPhones.map { normalizePhone(it) }.toSet()
         return all.filter { normalizePhone(it.phone) in normalizedSet }
     }
 
-    // 2. वैलिडिटी सुरक्षित सेट (सिर्फ़ एडमिन एक्शन पर)
     fun setExactValidityDays(
         riderKey: String,
         exactDays: Int,
         onDone: (Boolean) -> Unit = {}
     ) {
         val cleanKey = normalizePhone(riderKey).ifEmpty { riderKey.trim() }
-        if (cleanKey.isBlank()) {
+        if (cleanKey.isEmpty()) {
             onDone(false)
             return
         }
@@ -319,10 +323,9 @@ object RiderSyncHelper {
             .addOnCompleteListener { onDone(it.isSuccessful) }
     }
 
-    // 2b. Block / Unblock
     fun setRiderBlocked(riderKey: String, blocked: Boolean, onDone: (Boolean) -> Unit = {}) {
         val cleanKey = normalizePhone(riderKey).ifEmpty { riderKey.trim() }
-        if (cleanKey.isBlank()) {
+        if (cleanKey.isEmpty()) {
             onDone(false)
             return
         }
@@ -340,8 +343,11 @@ object RiderSyncHelper {
             .addOnCompleteListener { onDone(it.isSuccessful) }
     }
 
-    // 2c. Permanent Delete (दोबारा आने पर उसी नंबर से नया Free Trial मिल सके)
-    fun deleteRiderPermanently(riderKey: String, phone: String, onDone: (Boolean) -> Unit = {}) {
+    fun deleteRiderPermanently(
+        riderKey: String,
+        phone: String,
+        onDone: (Boolean) -> Unit = {}
+    ) {
         val cleanKey = normalizePhone(riderKey).ifEmpty { riderKey.trim() }
         val normPhone = normalizePhone(phone)
         val now = System.currentTimeMillis()
@@ -395,7 +401,6 @@ object RiderSyncHelper {
             .addOnCompleteListener { onDone(it.isSuccessful) }
     }
 
-    // 3. config से सोशल लिंक्स
     fun listenSocialLinks(onResult: (Map<String, String>) -> Unit): ValueEventListener {
         val ref = db.child("config")
         val listener = object : ValueEventListener {
@@ -412,8 +417,8 @@ object RiderSyncHelper {
                     "whatsapp" to pick("whatsapp", "whatsappUrl"),
                     "youtube" to pick("youtube", "youtubeUrl"),
                     "telegram" to pick("telegram", "telegramUrl"),
-                    "instagram" to pick("instagramUrl", "instagram"),
-                    "twitter" to pick("twitterUrl", "twitter")
+                    "instagram" to pick("instagram", "instagramUrl"),
+                    "twitter" to pick("twitter", "twitterUrl")
                 )
                 onResult(links)
             }
@@ -426,8 +431,10 @@ object RiderSyncHelper {
         return listener
     }
 
-    // 3b. दोनों कीज़ में एक साथ सोशल लिंक सेव (ताकि कुछ देर बाद हटे नहीं)
-    fun saveSocialLinks(links: Map<String, String>, onDone: (Boolean) -> Unit = {}) {
+    fun saveSocialLinks(
+        links: Map<String, String>,
+        onDone: (Boolean) -> Unit = {}
+    ) {
         fun clean(key: String): String = links[key]?.trim().orEmpty()
         val fb = clean("facebook")
         val wa = clean("whatsapp")
@@ -437,18 +444,12 @@ object RiderSyncHelper {
         val tw = clean("twitter")
 
         val updates = mapOf<String, Any>(
-            "facebook" to fb,
-            "facebookUrl" to fb,
-            "whatsapp" to wa,
-            "whatsappUrl" to wa,
-            "youtube" to yt,
-            "youtubeUrl" to yt,
-            "telegram" to tg,
-            "telegramUrl" to tg,
-            "instagram" to ig,
-            "instagramUrl" to ig,
-            "twitter" to tw,
-            "twitterUrl" to tw
+            "facebook" to fb, "facebookUrl" to fb,
+            "whatsapp" to wa, "whatsappUrl" to wa,
+            "youtube" to yt, "youtubeUrl" to yt,
+            "telegram" to tg, "telegramUrl" to tg,
+            "instagram" to ig, "instagramUrl" to ig,
+            "twitter" to tw, "twitterUrl" to tw
         )
         db.child("config").updateChildren(updates)
         db.child("captain_smart_pro").child("config")
@@ -456,7 +457,13 @@ object RiderSyncHelper {
             .addOnCompleteListener { onDone(it.isSuccessful) }
     }
 
-    // 4. लिंक खोलने का सुरक्षित तरीका
+    fun clearGroupChatInDb(onDone: (Boolean) -> Unit = {}) {
+        db.child("group_chat").removeValue()
+        db.child("captain_smart_pro").child("group_chat")
+            .removeValue()
+            .addOnCompleteListener { onDone(it.isSuccessful) }
+    }
+
     fun openSocialLink(context: Context, rawUrl: String) {
         var url = rawUrl.trim()
         if (url.isEmpty()) return
