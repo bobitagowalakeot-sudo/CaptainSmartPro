@@ -1,96 +1,120 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools">
-
-    <!-- Network & Firebase -->
-    <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-
-    <!-- Live GPS Location -->
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
-    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
-
-    <!-- Audio Recording, TTS, Phone State & Call Routing -->
-    <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
-    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
-    <uses-permission android:name="android.permission.CALL_PHONE" />
-    <uses-permission android:name="android.permission.VIBRATE" />
-
-    <!-- Notifications, Overlay & Wake Lock -->
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
-    <uses-permission android:name="android.permission.WAKE_LOCK" />
-
-    <!-- Foreground Services (Target SDK 35 safe) -->
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
-
-    <!-- Media / Gallery Read-Write -->
-    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
-    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
-    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
-    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
-        android:maxSdkVersion="32" />
-    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
-        android:maxSdkVersion="29" />
-
-    <application
-        android:allowBackup="true"
-        android:icon="@drawable/captain_smart_icon"
-        android:roundIcon="@drawable/captain_smart_icon"
-        android:label="Captain Smart Pro"
-        android:supportsRtl="true"
-        android:theme="@style/Theme.AppCompat.DayNight.NoActionBar"
-        tools:targetApi="35">
-
-        <activity
-            android:name=".MainActivity"
-            android:exported="true"
-            android:launchMode="singleTop"
-            android:screenOrientation="portrait"
-            android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
-            android:windowSoftInputMode="adjustResize">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
-
-        <!-- Call & Group Audio Foreground Service -->
-        <service
-            android:name=".CallForegroundService"
-            android:enabled="true"
-            android:exported="false"
-            android:stopWithTask="false"
-            android:foregroundServiceType="phoneCall|microphone" />
-
-        <!-- Ride Auto-Accept Accessibility Service -->
-        <service
-            android:name=".RideAutoAcceptService"
-            android:enabled="true"
-            android:exported="false"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
-            <intent-filter>
-                <action android:name="android.accessibilityservice.AccessibilityService" />
-            </intent-filter>
-            <meta-data
-                android:name="android.accessibilityservice"
-                android:resource="@xml/accessibility_service_config" />
-        </service>
-
-        <!-- FileProvider for Media / Proof / APK Sharing -->
-        <provider
-            android:name="androidx.core.content.FileProvider"
-            android:authorities="${applicationId}.fileprovider"
-            android:exported="false"
-            android:grantUriPermissions="true">
-            <meta-data
-                android:name="android.support.FILE_PROVIDER_PATHS"
-                android:resource="@xml/file_paths" />
-        </provider>
-    </application>
-
-</manifest>
+xmlns:tools="http://schemas.android.com/tools">
+​<!-- Network, Wi-Fi Lock & Firebase -->
+<uses-permission android:name="android.permission.INTERNET" />
+<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+<uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+<uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+​<!-- Live GPS Location (Foreground + Background Moving Tracking) -->
+<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+<uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+<uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+​<!-- Audio Recording, TTS, Phone State & Call Routing -->
+<uses-permission android:name="android.permission.RECORD_AUDIO" />
+<uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+<uses-permission android:name="android.permission.READ_PHONE_STATE" />
+<uses-permission android:name="android.permission.CALL_PHONE" />
+<uses-permission android:name="android.permission.VIBRATE" />
+​<!-- Notifications, Top-Corner Overlay, Battery & Wake Lock -->
+<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+<uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+<uses-permission android:name="android.permission.WAKE_LOCK" />
+<uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+<uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+​<!-- Foreground Services (Target SDK 35 safe: Phone Call, Microphone, Location, Media) -->
+<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+<uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL" />
+<uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+<uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+<uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+​<!-- Media / Gallery Read-Write -->
+<uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+<uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+<uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
+android:maxSdkVersion="32" />
+<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+android:maxSdkVersion="29" />
+​<!-- Optional Hardware Features (required=false prevents Play/OEM install issues) -->
+<uses-feature android:name="android.hardware.microphone" android:required="false" />
+<uses-feature android:name="android.hardware.location.gps" android:required="false" />
+<uses-feature android:name="android.hardware.telephony" android:required="false" />
+​<!-- Package Visibility Queries for Ride Apps, UPI, All 6 Social Deep-Links & TTS -->
+<queries>
+<package android:name="com.rapido.rider" />
+<package android:name="com.rapido.captain" />
+<package android:name="com.olacabs.oladriver" />
+<package android:name="com.olacabs.driver" />
+<package android:name="com.ubercab.driver" />
+<package android:name="com.uber.driver" />
+<package android:name="com.facebook.katana" />
+<package android:name="com.whatsapp" />
+<package android:name="org.telegram.messenger" />
+<package android:name="com.google.android.youtube" />
+<package android:name="com.instagram.android" />
+<package android:name="com.twitter.android" />
+<intent>
+<action android:name="android.intent.action.VIEW" />
+<data android:scheme="upi" />
+</intent>
+<intent>
+<action android:name="android.intent.action.TTS_SERVICE" />
+</intent>
+</queries>
+​<application
+android:allowBackup="true"
+android:usesCleartextTraffic="false"
+android:requestLegacyExternalStorage="true"
+android:icon="@drawable/captain_smart_icon"
+android:roundIcon="@drawable/captain_smart_icon"
+android:label="Captain Smart Pro"
+android:supportsRtl="true"
+android:theme="@style/Theme.AppCompat.DayNight.NoActionBar"
+tools:targetApi="35">
+​<activity
+android:name=".MainActivity"
+android:exported="true"
+android:launchMode="singleTop"
+android:screenOrientation="portrait"
+android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
+android:windowSoftInputMode="adjustResize"
+android:showWhenLocked="true"
+android:turnScreenOn="true">
+<intent-filter>
+<action android:name="android.intent.action.MAIN" />
+<category android:name="android.intent.category.LAUNCHER" />
+</intent-filter>
+</activity>
+​<!-- Call & Group Audio Foreground Service (Phone Call + Microphone + Overlay) -->
+<service
+android:name=".CallForegroundService"
+android:enabled="true"
+android:exported="false"
+android:stopWithTask="false"
+android:foregroundServiceType="phoneCall|microphone" />
+​<!-- Ride Auto-Accept Accessibility Service (Rapido, Ola, Uber 180ms+ Retry) -->
+<service
+android:name=".RideAutoAcceptService"
+android:enabled="true"
+android:exported="false"
+android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+<intent-filter>
+<action android:name="android.accessibilityservice.AccessibilityService" />
+</intent-filter>
+<meta-data
+android:name="android.accessibilityservice"
+android:resource="@xml/accessibility_service_config" />
+</service>
+​<!-- FileProvider for Media / Proof / APK Sharing -->
+<provider
+android:name="androidx.core.content.FileProvider"
+android:authorities="${applicationId}.fileprovider"
+android:exported="false"
+android:grantUriPermissions="true">
+<meta-data
+android:name="android.support.FILE_PROVIDER_PATHS"
+android:resource="@xml/file_paths" />
+</provider>
+</application>
+​</manifest>
