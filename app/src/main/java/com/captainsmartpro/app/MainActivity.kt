@@ -194,7 +194,7 @@ private fun stringsForLanguage(lang: String): UiStrings = when (lang) {
         "होम", "रिचार्ज", "आज की राइड", "कुल राइड्स",
         "पिकअप अधिकतम (Km)", "ड्रॉप अधिकतम (Km)", "न्यूनतम किराया + टिप (₹)",
         "सिर्फ Rapido", "आवाज / TTS", "सेटिंग्स सेव करें",
-        "वॉइस अलर्ट चालू", "वॉइस अलर्ट बंद", "सेटिंग्स सेव हो गई", "प्लान खत्म है, पहले रिचार्ज करें",
+        "वॉइस अलर्ट चालू", "वॉइस अलर्ट बंद", "सेटिंग्स सेव हो गई", "प्लान खत्म है, पहले रिचार्ज करें और एडमिन अप्रूवल लें",
         "लाइव चैट", "कैप्टन स्मार्ट ग्रुप", "रेफर और कमाएं", "12 घंटे की राइड हिस्ट्री",
         "सूचनाएं (24h)", "ऐप के बारे में", "सब्सक्रिप्शन प्लान और QR"
     )
@@ -274,7 +274,7 @@ private fun stringsForLanguage(lang: String): UiStrings = when (lang) {
         "Home", "RECHARGE", "Today Rides", "Total Rides",
         "Pickup Max (Km)", "Drop Max (Km)", "Min Fare + Tip (₹)",
         "Only Rapido", "Play Sound / TTS", "SAVE RIDER PREFERENCES",
-        "Voice alerts on", "Voice alerts off", "Preferences saved", "Plan expired. Recharge first.",
+        "Voice alerts on", "Voice alerts off", "Preferences saved", "Plan expired. Recharge & wait for Admin approval.",
         "Live Chat", "Captain Smart Group", "Refer & Earn", "12h Ride History",
         "Notifications (24h)", "About", "Subscription Plan & QR"
     )
@@ -305,7 +305,7 @@ private fun ttsMessageForKey(lang: String, key: String): String = when (key) {
         "Malayalam" -> "Welcome, Captain Smart Pro-ലേക്ക് ഹൃദയംഗമമായ സ്വാഗതം"
         "Marathi" -> "Welcome, Captain Smart Pro मध्ये तुमचे मनापासून स्वागत आहे"
         "Gujarati" -> "Welcome, Captain Smart Pro માં તમારું હાર્દિક સ્વાગત છે"
-        "Punjabi" -> "Welcome, Captain Smart Pro ਵਿੱਚ ਤੁਹਾਡਾ ਦਿਲੋਂ ਸਵਾਗਤ ਹੈ"
+        "Punjabi" -> "Welcome, Captain Smart Pro ਵਿੱਚ ਤੁਹਾਡਾ ਦਿਲੋਂ ਸਵਾਗત ਹੈ"
         else -> "Welcome, heartiest welcome to Captain Smart Pro"
     }
     "ride_accepted" -> when (lang) {
@@ -507,6 +507,15 @@ fun CaptainSmartProApp(
     var showOtpLoginDialog by remember { mutableStateOf(false) }
     var showFreshAllConfirmDialog by remember { mutableStateOf(false) }
 
+    var riderNameInput by remember { mutableStateOf(prefs.getString("rider_profile_name", "") ?: "") }
+    var riderPhotoUri by remember { mutableStateOf<Uri?>(prefs.getString("rider_photo_uri", null)?.let(Uri::parse)) }
+    var riderVehicleInput by remember {
+        mutableStateOf(
+            RiderVehicleType.entries.firstOrNull { it.name == prefs.getString("rider_vehicle_type", "BIKE") }
+                ?: RiderVehicleType.BIKE
+        )
+    }
+    var referralCodeInput by remember { mutableStateOf("") }
     var otpPhoneInput by remember { mutableStateOf(prefs.getString("rider_otp_phone", "") ?: "") }
     var otpCodeInput by remember { mutableStateOf("") }
     var generatedOtp by remember { mutableStateOf<String?>(null) }
@@ -517,6 +526,7 @@ fun CaptainSmartProApp(
     val activeLocale = remember(selectedLanguage) { localeForLanguage(selectedLanguage) }
 
     var adminOnline by remember { mutableStateOf(prefs.getBoolean("admin_online", true)) }
+    var groupOnlyAdminChat by remember { mutableStateOf(prefs.getBoolean("group_only_admin_chat", false)) }
     var wrongPassAttempts by remember { mutableIntStateOf(prefs.getInt("wrong_pass_attempts", 0)) }
     var lockoutUntilMillis by remember { mutableLongStateOf(prefs.getLong("lockout_until_millis", 0L)) }
     var freshResetEpoch by remember { mutableLongStateOf(prefs.getLong("fresh_reset_epoch", 0L)) }
@@ -544,6 +554,8 @@ fun CaptainSmartProApp(
     var wifeSecurityAnswer by remember { mutableStateOf("") }
 
     var callMinimized by remember { mutableStateOf(false) }
+    var callConnected by remember { mutableStateOf(false) }
+    var callElapsedSeconds by remember { mutableIntStateOf(0) }
     var adminQrBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var adminQrUri by remember { mutableStateOf<Uri?>(null) }
     var adminQrLabel by remember { mutableStateOf("Default UPI QR") }
@@ -601,14 +613,15 @@ fun CaptainSmartProApp(
     val currentRider = riders.firstOrNull { it.id == selectedRiderId || it.phone.contains(selectedRiderId) }
         ?: RiderAccount(
             id = selectedRiderId.ifBlank { "guest" },
-            name = if (otpVerified && selectedRiderId.isNotBlank()) "Rider $selectedRiderId" else "Guest Rider",
+            name = riderNameInput.ifBlank { if (otpVerified && selectedRiderId.isNotBlank()) "Rider $selectedRiderId" else "Guest Rider" },
             phone = selectedRiderId,
-            vehicle = RiderVehicleType.BIKE,
+            vehicle = riderVehicleInput,
             isOnline = false,
             isApproved = false,
             validityDays = 0
         )
-    val riderUnlocked = otpVerified && currentRider.validityDays > 0 && !currentRider.isBlocked
+    // प्लान खत्म होने पर लॉक; एडमिन अप्रूवल के बाद ही चालू
+    val riderUnlocked = otpVerified && currentRider.isApproved && currentRider.validityDays > 0 && !currentRider.isBlocked
 
     var pickupMax by remember { mutableStateOf(prefs.getString("pickup_max", "50") ?: "50") }
     var dropMax by remember { mutableStateOf(prefs.getString("drop_max", "100") ?: "100") }
@@ -630,6 +643,7 @@ fun CaptainSmartProApp(
     var inspectRider by remember { mutableStateOf<RiderAccount?>(null) }
     var customDaysText by remember { mutableStateOf("30") }
     var adminMsgText by remember { mutableStateOf("") }
+    var previewPhotoRider by remember { mutableStateOf<RiderAccount?>(null) }
 
     var chatItems by remember { mutableStateOf(emptyList<ChatProofItem>()) }
     var draftChat by remember { mutableStateOf("") }
@@ -645,6 +659,25 @@ fun CaptainSmartProApp(
     var pendingMediaIsVideo by remember { mutableStateOf(false) }
     var pendingMediaIsPhoto by remember { mutableStateOf(false) }
     var pendingMediaUri by remember { mutableStateOf<Uri?>(null) }
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            riderPhotoUri = uri
+            prefs.edit().putString("rider_photo_uri", uri.toString()).apply()
+        }
+    }
+
+    LaunchedEffect(callConnected, callPeerName) {
+        if (callConnected && callPeerName != null) {
+            callElapsedSeconds = 0
+            while (callConnected && callPeerName != null) {
+                kotlinx.coroutines.delay(1000L)
+                callElapsedSeconds += 1
+            }
+        } else {
+            callElapsedSeconds = 0
+        }
+    }
 
     fun triggerFreshAccountForAllRiders() {
         val epoch = System.currentTimeMillis()
@@ -741,7 +774,9 @@ fun CaptainSmartProApp(
                     val phone = child.child("phone").getValue(String::class.java) ?: ""
                     val text = child.child("textOrMedia").getValue(String::class.java) ?: ""
                     val created = child.child("createdAtMillis").getValue(Long::class.java) ?: nowMillis
-                    loaded.add(ChatProofItem(id, sender, phone, "GROUP", text, isGroup = true, createdAtMillis = created))
+                    if ((nowMillis - created) < TimeUnit.HOURS.toMillis(24L)) {
+                        loaded.add(ChatProofItem(id, sender, phone, "GROUP", text, isGroup = true, createdAtMillis = created))
+                    }
                 }
                 chatItems = chatItems.filterNot { it.isGroup } + loaded
             }
@@ -849,6 +884,7 @@ fun CaptainSmartProApp(
     }
 
     LaunchedEffect(adminOnline) { prefs.edit().putBoolean("admin_online", adminOnline).apply() }
+    LaunchedEffect(groupOnlyAdminChat) { prefs.edit().putBoolean("group_only_admin_chat", groupOnlyAdminChat).apply() }
     LaunchedEffect(newRiderPlanDays, oldRiderPlanDays, referralBonusDays, freeTrialDays) {
         prefs.edit()
             .putString("new_rider_plan_days", newRiderPlanDays)
@@ -947,6 +983,7 @@ fun CaptainSmartProApp(
         val peer = pendingCallPeer
         if (peer != null) {
             callPeerName = peer
+            callConnected = false
             callStatusText = if (pendingCallOffline || (pendingCallIsAdmin && !adminOnline)) "Offline / Direct Call Ringing..."
             else if (granted) "Online Live Call Ringing..."
             else "Mic permission denied (In-app call only)"
@@ -974,6 +1011,7 @@ fun CaptainSmartProApp(
             return
         }
         callPeerName = peer
+        callConnected = false
         callStatusText = if (offlineMode || (isAdminSide && !adminOnline)) "Offline / Direct Call Ringing..." else "Online Live Call Ringing..."
         callMuted = false
         callSpeakerOn = true
@@ -989,6 +1027,8 @@ fun CaptainSmartProApp(
 
     fun endAudioCall(declined: Boolean = false) {
         onPlayRing(false)
+        callConnected = false
+        callElapsedSeconds = 0
         runCatching {
             audioManager?.isMicrophoneMute = false
             setSpeakerphoneCompat(audioManager, false)
@@ -1037,10 +1077,9 @@ fun CaptainSmartProApp(
                     }
 
                     if (!isAdminScreen) {
-                        Box(modifier = Modifier.clickable {
-                            val ok = saveMediaToGallery(context, null, android.R.drawable.ic_menu_gallery, "RiderPhoto_${currentRider.phone}", false)
-                            Toast.makeText(context, if (ok) "Rider photo downloaded" else "Download failed", Toast.LENGTH_SHORT).show()
-                        }) { RiderPhotoAvatar(currentRider.name, Modifier.size(30.dp)) }
+                        Box(modifier = Modifier.clickable { previewPhotoRider = currentRider }) {
+                            RiderPhotoAvatar(currentRider.name, Modifier.size(30.dp))
+                        }
                     }
 
                     Column {
@@ -1178,7 +1217,8 @@ fun CaptainSmartProApp(
                                 screen = AppScreen.SUBSCRIPTION_QR
                             } else {
                                 autoAcceptOn = !autoAcceptOn
-                                onSpeak(if (autoAcceptOn) "Auto accept 180ms progressive on" else "Auto accept off", activeLocale)
+                                // TTS से "180 millisecond" हटाकर साफ "Auto accept on"
+                                onSpeak(if (autoAcceptOn) "Auto accept on" else "Auto accept off", activeLocale)
                             }
                         },
                         onToggleMatch = {
@@ -1270,8 +1310,11 @@ fun CaptainSmartProApp(
                             } else "${ui.liveChat} • Proof",
                             autoDeleteNote = if (isGroup) "24h auto-delete • Numbers hidden" else "12h auto-delete • Waiting Admin Approval",
                             items = activeChatItems.filter { it.isGroup == isGroup },
+                            riders = riders,
                             isGroupChat = isGroup,
                             isAdmin = isAdminScreen,
+                            onlyAdminMode = groupOnlyAdminChat,
+                            onToggleOnlyAdmin = { groupOnlyAdminChat = it },
                             draft = draftChat,
                             attachedLabel = attachedLabel,
                             isRecordingAudio = isRecordingAudio,
@@ -1347,6 +1390,10 @@ fun CaptainSmartProApp(
                             },
                             onOnlineCall = { startAudioCall("Admin", isAdminSide = true, offlineMode = false) },
                             onSend = {
+                                if (isGroup && groupOnlyAdminChat && !isAdminScreen) {
+                                    Toast.makeText(context, "Only Admin can message in group right now", Toast.LENGTH_SHORT).show()
+                                    return@LiveChatScreen
+                                }
                                 if (draftChat.isNotBlank() || attachedUri != null) {
                                     val now = System.currentTimeMillis()
                                     val label = when {
@@ -1367,9 +1414,14 @@ fun CaptainSmartProApp(
                                 }
                             },
                             onDownloadMedia = { item ->
+                                if (item.isAudio) {
+                                    Toast.makeText(context, "Audio playback only (download disabled)", Toast.LENGTH_SHORT).show()
+                                    return@LiveChatScreen
+                                }
                                 val ok = saveMediaToGallery(context, item.mediaUri, item.mediaResId, "CSP_${item.id}", item.isVideo)
                                 Toast.makeText(context, if (ok) "Downloaded" else "Failed", Toast.LENGTH_SHORT).show()
                             },
+                            onPreviewRider = { r -> previewPhotoRider = r },
                             onApprove = { item, days ->
                                 chatItems = chatItems.map { if (it.id == item.id) it.copy(status = ProofStatus.APPROVED) else it }
                                 val existingDays = riders.firstOrNull { it.phone == item.phone }?.validityDays ?: 0
@@ -1618,10 +1670,9 @@ fun CaptainSmartProApp(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        Box(modifier = Modifier.clickable {
-                                            val ok = saveMediaToGallery(context, null, android.R.drawable.ic_menu_gallery, "RiderPhoto_${sr.phone}", false)
-                                            Toast.makeText(context, if (ok) "Rider photo downloaded" else "Download failed", Toast.LENGTH_SHORT).show()
-                                        }) { RiderPhotoAvatar(sr.name, Modifier.size(34.dp)) }
+                                        Box(modifier = Modifier.clickable { previewPhotoRider = sr }) {
+                                            RiderPhotoAvatar(sr.name, Modifier.size(34.dp))
+                                        }
                                         Column {
                                             Text("${sr.name} • ${sr.phone} • ${sr.vehicle.label}", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                                             Text("Validity: ${sr.validityDays}d • Rides: ${sr.totalRides} • GPS: ${sr.gps}", color = Color(0xFF4ADE80), fontSize = 11.sp)
@@ -1633,6 +1684,32 @@ fun CaptainSmartProApp(
                     }
                 }
             }
+        }
+
+        previewPhotoRider?.let { pr ->
+            AlertDialog(
+                onDismissRequest = { previewPhotoRider = null },
+                containerColor = NavyPanel,
+                title = { Text("${pr.name} • ${pr.vehicle.label}", color = GoldAccent, fontWeight = FontWeight.Bold, fontSize = 15.sp) },
+                text = {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        RiderPhotoAvatar(pr.name, Modifier.size(120.dp))
+                        Text("Mobile: ${pr.phone} • Validity: ${pr.validityDays}d", color = GoldSoft, fontSize = 12.sp)
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            val ok = saveMediaToGallery(context, null, android.R.drawable.ic_menu_gallery, "RiderPhoto_${pr.phone}", false)
+                            Toast.makeText(context, if (ok) "Rider photo downloaded" else "Download failed", Toast.LENGTH_SHORT).show()
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = NavyBg)
+                    ) { Text("Download Photo", fontWeight = FontWeight.Bold) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { previewPhotoRider = null }) { Text("Close", color = Color.White) }
+                }
+            )
         }
 
         if (showFreshAllConfirmDialog) {
@@ -1657,27 +1734,56 @@ fun CaptainSmartProApp(
             AlertDialog(
                 onDismissRequest = { showOtpLoginDialog = false },
                 containerColor = NavyPanel,
-                title = { Text("Rider OTP Mobile Login", color = GoldAccent, fontWeight = FontWeight.Bold, fontSize = 16.sp) },
+                title = { Text("Rider Registration & OTP", color = GoldAccent, fontWeight = FontWeight.Bold, fontSize = 16.sp) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = riderNameInput,
+                            onValueChange = { riderNameInput = it },
+                            singleLine = true,
+                            label = { Text("Rider Name *", color = GoldSoft, fontSize = 11.sp) },
+                            textStyle = TextStyle(color = Color.White, fontSize = 14.sp),
+                            colors = whiteFieldColors()
+                        )
                         OutlinedTextField(
                             value = otpPhoneInput,
                             onValueChange = { otpPhoneInput = it.filter { ch -> ch.isDigit() || ch == '+' }.take(14) },
                             singleLine = true,
-                            label = { Text("Mobile Number", color = GoldSoft, fontSize = 11.sp) },
+                            label = { Text("Mobile Number *", color = GoldSoft, fontSize = 11.sp) },
                             textStyle = TextStyle(color = Color.White, fontSize = 14.sp),
+                            colors = whiteFieldColors()
+                        )
+                        OutlinedButton(onClick = { photoPickerLauncher.launch("image/*") }, modifier = Modifier.fillMaxWidth()) {
+                            Text(if (riderPhotoUri != null) "Rider Photo Uploaded ✓" else "Upload Rider Photo *", color = GoldSoft, fontSize = 11.sp)
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+                            RiderVehicleType.entries.take(3).forEach { veh ->
+                                FilterChip(selected = riderVehicleInput == veh, onClick = { riderVehicleInput = veh }, label = { Text(veh.label, fontSize = 10.sp) })
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+                            RiderVehicleType.entries.drop(3).forEach { veh ->
+                                FilterChip(selected = riderVehicleInput == veh, onClick = { riderVehicleInput = veh }, label = { Text(veh.label, fontSize = 10.sp) })
+                            }
+                        }
+                        OutlinedTextField(
+                            value = referralCodeInput,
+                            onValueChange = { referralCodeInput = it },
+                            singleLine = true,
+                            label = { Text("Referral Code (Optional)", color = GoldSoft, fontSize = 11.sp) },
+                            textStyle = TextStyle(color = Color.White, fontSize = 13.sp),
                             colors = whiteFieldColors()
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Button(
                                 onClick = {
                                     val clean = otpPhoneInput.trim()
-                                    if (clean.length >= 10) {
+                                    if (riderNameInput.isBlank() || clean.length < 10 || riderPhotoUri == null) {
+                                        Toast.makeText(context, "Name, Mobile & Photo are required", Toast.LENGTH_SHORT).show()
+                                    } else {
                                         val code = ((System.currentTimeMillis() % 8999L) + 1000L).toString()
                                         generatedOtp = code
                                         Toast.makeText(context, "OTP sent to $clean (Demo OTP: $code)", Toast.LENGTH_LONG).show()
-                                    } else {
-                                        Toast.makeText(context, "Enter valid mobile number", Toast.LENGTH_SHORT).show()
                                     }
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = NavyBg)
@@ -1690,7 +1796,7 @@ fun CaptainSmartProApp(
                             value = otpCodeInput,
                             onValueChange = { otpCodeInput = it.filter { ch -> ch.isDigit() }.take(6) },
                             singleLine = true,
-                            label = { Text("Enter OTP", color = GoldSoft, fontSize = 11.sp) },
+                            label = { Text("Enter OTP *", color = GoldSoft, fontSize = 11.sp) },
                             textStyle = TextStyle(color = Color.White, fontSize = 14.sp),
                             colors = whiteFieldColors()
                         )
@@ -1700,15 +1806,23 @@ fun CaptainSmartProApp(
                     Button(
                         onClick = {
                             val clean = RiderSyncHelper.normalizePhone(otpPhoneInput.trim())
-                            if (generatedOtp != null && otpCodeInput.trim() == generatedOtp && clean.length >= 10) {
+                            if (riderNameInput.isBlank() || clean.length < 10 || riderPhotoUri == null) {
+                                Toast.makeText(context, "Complete Name, Photo & Mobile first", Toast.LENGTH_SHORT).show()
+                                return@Button
+                            }
+                            if (generatedOtp != null && otpCodeInput.trim() == generatedOtp) {
                                 otpVerified = true
                                 selectedRiderId = clean
                                 val trialDays = freeTrialDays.toIntOrNull() ?: 1
-                                prefs.edit().putBoolean("rider_${clean}_deleted", false).apply()
+                                prefs.edit()
+                                    .putString("rider_profile_name", riderNameInput.trim())
+                                    .putString("rider_vehicle_type", riderVehicleInput.name)
+                                    .putBoolean("rider_${clean}_deleted", false)
+                                    .apply()
                                 RiderSyncHelper.saveRiderAccount(
                                     phone = clean,
-                                    name = "Rider $clean",
-                                    vehicle = RiderVehicleType.BIKE.label,
+                                    name = riderNameInput.trim(),
+                                    vehicle = riderVehicleInput.label,
                                     validityDays = trialDays,
                                     permissions = mapOf("overlay" to overlayGranted, "tts" to playSoundTts),
                                     otpVerified = true,
@@ -1723,7 +1837,7 @@ fun CaptainSmartProApp(
                                 showOtpLoginDialog = false
                                 otpCodeInput = ""
                                 onSpeak(ttsMessageForKey(selectedLanguage, "welcome"), activeLocale)
-                                Toast.makeText(context, "OTP verified! Fresh account active: $clean", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, "OTP verified! Account active: ${riderNameInput.trim()}", Toast.LENGTH_SHORT).show()
                             } else {
                                 Toast.makeText(context, "Invalid OTP", Toast.LENGTH_SHORT).show()
                             }
@@ -1738,6 +1852,7 @@ fun CaptainSmartProApp(
         }
 
         callPeerName?.let { peer ->
+            val timerStr = String.format(Locale.US, "%02d:%02d", callElapsedSeconds / 60, callElapsedSeconds % 60)
             if (callMinimized) {
                 Surface(
                     color = GreenBtn, shape = RoundedCornerShape(20.dp),
@@ -1746,7 +1861,7 @@ fun CaptainSmartProApp(
                     Row(modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Call, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Live Call: $peer • Tap to open", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text(if (callConnected) "Live Call: $peer • $timerStr" else "Live Call: $peer • Tap to open", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             } else {
@@ -1760,7 +1875,7 @@ fun CaptainSmartProApp(
                             Icon(Icons.Default.Call, contentDescription = null, tint = GoldAccent, modifier = Modifier.size(32.dp))
                         }
                         Text(peer, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                        Text(callStatusText, color = GoldSoft, fontSize = 12.sp)
+                        Text(if (callConnected) "Connected • $timerStr" else callStatusText, color = if (callConnected) Color(0xFF4ADE80) else GoldSoft, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                             Button(
                                 onClick = { callMuted = !callMuted; runCatching { audioManager?.isMicrophoneMute = callMuted } },
@@ -1774,7 +1889,7 @@ fun CaptainSmartProApp(
                             ) { Text(if (callSpeakerOn) "Speaker ON" else "Earpiece", fontSize = 11.sp) }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                            Button(onClick = { onPlayRing(false); callStatusText = "Connected (Live Audio)" }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = GreenBtn)) { Text("Answer", fontWeight = FontWeight.Bold) }
+                            Button(onClick = { onPlayRing(false); callConnected = true; callStatusText = "Connected (Live Audio)" }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = GreenBtn)) { Text("Answer", fontWeight = FontWeight.Bold) }
                             Button(onClick = { endAudioCall(declined = false) }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = RedBtn)) { Text("Disconnect Call", fontWeight = FontWeight.Bold) }
                         }
                         TextButton(onClick = { callMinimized = true }) { Text("Background / Use App During Call", color = GoldSoft, fontSize = 11.sp) }
@@ -1790,10 +1905,9 @@ fun CaptainSmartProApp(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Box(modifier = Modifier.clickable {
-                            val ok = saveMediaToGallery(context, null, android.R.drawable.ic_menu_gallery, "RiderPhoto_${r.phone}", false)
-                            Toast.makeText(context, if (ok) "Rider photo downloaded" else "Download failed", Toast.LENGTH_SHORT).show()
-                        }) { RiderPhotoAvatar(r.name, Modifier.size(46.dp)) }
+                        Box(modifier = Modifier.clickable { previewPhotoRider = r }) {
+                            RiderPhotoAvatar(r.name, Modifier.size(46.dp))
+                        }
                         Column {
                             Text(r.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                             Text("ID: ${r.phone} • ${r.vehicle.label} • ${r.validityDays}d", color = GoldSoft, fontSize = 11.sp)
@@ -1866,19 +1980,24 @@ fun CaptainSmartProApp(
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF7F1D1D))
                     ) { Text("Delete ID (Fresh Account)", fontSize = 11.sp) }
                     OutlinedTextField(value = adminMsgText, onValueChange = { adminMsgText = it }, textStyle = TextStyle(color = Color.White, fontSize = 12.sp), colors = whiteFieldColors(), modifier = Modifier.fillMaxWidth(), placeholder = { Text("Personal message (12h auto-delete)", color = Color(0xFF94A3B8), fontSize = 11.sp) })
-                    Button(
-                        onClick = {
-                            if (adminMsgText.isNotBlank()) {
-                                val m = adminMsgText.trim()
-                                RiderSyncHelper.saveRiderNote(r.phone, m)
-                                chatItems = chatItems + ChatProofItem("adm_${System.currentTimeMillis()}", "ADMIN", r.phone, "ADMIN", m, createdAtMillis = System.currentTimeMillis())
-                                notifications = listOf(NotificationItem("na_${System.currentTimeMillis()}", "Message from Admin", m, true, System.currentTimeMillis())) + notifications
-                                adminMsgText = ""; inspectRider = null
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = NavyBg)
-                    ) { Text("Send Message", fontSize = 12.sp) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(onClick = { mediaPickerLauncher.launch("*/*") }, modifier = Modifier.weight(1f)) {
+                            Text("Attach Media", color = GoldSoft, fontSize = 10.sp)
+                        }
+                        Button(
+                            onClick = {
+                                if (adminMsgText.isNotBlank() || attachedUri != null) {
+                                    val m = adminMsgText.trim().ifBlank { attachedLabel ?: "[MEDIA]" }
+                                    RiderSyncHelper.saveRiderNote(r.phone, m)
+                                    chatItems = chatItems + ChatProofItem("adm_${System.currentTimeMillis()}", "ADMIN", r.phone, "ADMIN", m, mediaUri = attachedUri, isAudio = attachedIsAudio, isVideo = attachedIsVideo, isPhoto = attachedUri != null && !attachedIsAudio && !attachedIsVideo, createdAtMillis = System.currentTimeMillis())
+                                    notifications = listOf(NotificationItem("na_${System.currentTimeMillis()}", "Message from Admin", m, true, System.currentTimeMillis())) + notifications
+                                    adminMsgText = ""; attachedUri = null; attachedLabel = null; inspectRider = null
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = NavyBg)
+                        ) { Text("Send", fontSize = 12.sp) }
+                    }
                 }
             }
         }
@@ -2167,14 +2286,16 @@ private fun RiderHomeCompactScreen(
             }) { RiderPhotoAvatar(rider.name, Modifier.size(38.dp)) }
             Column(modifier = Modifier.weight(1f)) {
                 Text(if (otpVerified) "${rider.name} • ${rider.vehicle.label}" else "No Account Yet", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                Text(if (otpVerified) "${rider.phone} • Tap photo to download" else "Tap LOGIN to create account", color = GoldSoft, fontSize = 10.sp)
+                Text(if (otpVerified) "${rider.phone} • Validity: ${rider.validityDays}d" else "Tap LOGIN to create account", color = GoldSoft, fontSize = 10.sp)
             }
-            Button(
-                onClick = if (otpVerified) onRechargeClick else onOpenLogin,
-                colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = NavyBg),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                modifier = Modifier.height(26.dp)
-            ) { Text(if (otpVerified) ui.recharge else "LOGIN", fontWeight = FontWeight.Bold, fontSize = 10.sp) }
+            if (!otpVerified) {
+                Button(
+                    onClick = onOpenLogin,
+                    colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = NavyBg),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                    modifier = Modifier.height(26.dp)
+                ) { Text("LOGIN", fontWeight = FontWeight.Bold, fontSize = 10.sp) }
+            }
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
@@ -2281,35 +2402,34 @@ private fun SubscriptionQrScreen(
     onBack: () -> Unit, onGoHomeFromSub: () -> Unit = onBack, onCloseApp: () -> Unit = {},
     onPayUpi: (String) -> Unit, onSendProof: (String) -> Unit
 ) {
-    LazyColumn(modifier = Modifier.fillMaxSize().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                OutlinedButton(onClick = onBack) { Text("Live Chat Proof", color = GoldSoft, fontSize = 11.sp) }
-                Button(onClick = onGoHomeFromSub, colors = ButtonDefaults.buttonColors(containerColor = RedBtn), shape = CircleShape, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)) { Text("Back", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                OutlinedButton(onClick = onBack, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)) { Text("Live Chat Proof", color = GoldSoft, fontSize = 10.sp) }
+                Button(onClick = onGoHomeFromSub, colors = ButtonDefaults.buttonColors(containerColor = RedBtn), shape = CircleShape, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp)) { Text("Back", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
             }
         }
         if (isBlocked) {
             item {
-                Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Brush.verticalGradient(listOf(Color(0xFF7F1D1D), Color(0xFF450A0A)))).border(2.dp, RedBtn, RoundedCornerShape(12.dp)).padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Your ID is blocked", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                    Text("Live Chat से Admin को मैसेज, फोटो, वीडियो या रिक्वेस्ट भेजें। Admin अनब्लॉक करने पर ही ID खुलेगी।", color = GoldSoft, fontSize = 11.sp)
+                Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Brush.verticalGradient(listOf(Color(0xFF7F1D1D), Color(0xFF450A0A)))).border(2.dp, RedBtn, RoundedCornerShape(10.dp)).padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Your ID is blocked", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text("Live Chat से Admin को मैसेज या रिक्वेस्ट भेजें। Admin अनब्लॉक करने पर ही ID खुलेगी।", color = GoldSoft, fontSize = 10.sp)
                 }
             }
         } else if (isExpired) {
             item {
-                Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Brush.verticalGradient(listOf(Color(0xFF991B1B), Color(0xFF450A0A)))).border(2.dp, GoldAccent, RoundedCornerShape(12.dp)).padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("महत्वपूर्ण सूचना", color = GoldSoft, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                    Text("अपना पसंदीदा Subscription Plan चुनकर Recharge ज़रूर करें।", color = Color.White, fontSize = 12.sp)
-                    Text("बिना Active Plan के आप Captain Smart Pro की सुविधाओं का पूरा लाभ नहीं उठा पाएंगे", color = GoldSoft, fontSize = 11.sp)
+                Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Brush.verticalGradient(listOf(Color(0xFF991B1B), Color(0xFF450A0A)))).border(2.dp, GoldAccent, RoundedCornerShape(10.dp)).padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("महत्वपूर्ण सूचना", color = GoldSoft, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Text("अपना पसंदीदा Subscription Plan चुनकर Recharge ज़रूर करें।", color = Color.White, fontSize = 10.sp)
                 }
             }
         }
         item {
-            Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(NavyPanel).border(1.dp, BorderGold, RoundedCornerShape(12.dp)).padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(if (isExpired) "Plan Expired • Recharge Required to Use App" else "Subscription Plans & QR ($qrLabel)", color = if (isExpired) Color(0xFFFFCA5A5) else GoldAccent, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                Text("UPI: $upiId", color = Color.White, fontSize = 11.sp)
-                if (qrBitmap != null) Image(bitmap = qrBitmap.asImageBitmap(), contentDescription = "Uploaded UPI QR", contentScale = ContentScale.Fit, modifier = Modifier.size(160.dp).clip(RoundedCornerShape(8.dp)).background(Color.White).padding(4.dp))
-                else Icon(Icons.Default.QrCode2, contentDescription = null, tint = GoldSoft, modifier = Modifier.size(72.dp))
+            Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(NavyPanel).border(1.dp, BorderGold, RoundedCornerShape(10.dp)).padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(if (isExpired) "Plan Expired • Recharge Required" else "Subscription Plans & QR ($qrLabel)", color = if (isExpired) Color(0xFFFFCA5A5) else GoldAccent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                Text("UPI: $upiId", color = Color.White, fontSize = 10.sp)
+                if (qrBitmap != null) Image(bitmap = qrBitmap.asImageBitmap(), contentDescription = "Uploaded UPI QR", contentScale = ContentScale.Fit, modifier = Modifier.size(120.dp).clip(RoundedCornerShape(8.dp)).background(Color.White).padding(4.dp))
+                else Icon(Icons.Default.QrCode2, contentDescription = null, tint = GoldSoft, modifier = Modifier.size(64.dp))
             }
         }
         items(listOf(
@@ -2317,11 +2437,11 @@ private fun SubscriptionQrScreen(
             Triple("2 Month Plan", "₹$price2M ($disc2M% OFF) • +60d", "2M"),
             Triple("3 Month Plan", "₹$price3M ($disc3M% OFF) • +90d", "3M")
         )) { (title, sub, _) ->
-            Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(NavyPanel).border(1.dp, BorderGold, RoundedCornerShape(10.dp)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("$title • $sub", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(NavyPanel).border(1.dp, BorderGold, RoundedCornerShape(8.dp)).padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("$title • $sub", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Button(onClick = { onPayUpi(title) }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = GreenBtn)) { Text("Pay UPI", fontSize = 11.sp) }
-                    Button(onClick = { onSendProof(title) }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = NavyBg)) { Text("Send Proof", fontSize = 11.sp) }
+                    Button(onClick = { onPayUpi(title) }, modifier = Modifier.weight(1f).height(32.dp), contentPadding = PaddingValues(2.dp), colors = ButtonDefaults.buttonColors(containerColor = GreenBtn)) { Text("Pay UPI", fontSize = 10.sp) }
+                    Button(onClick = { onSendProof(title) }, modifier = Modifier.weight(1f).height(32.dp), contentPadding = PaddingValues(2.dp), colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = NavyBg)) { Text("Send Proof", fontSize = 10.sp) }
                 }
             }
         }
@@ -2330,18 +2450,24 @@ private fun SubscriptionQrScreen(
 
 @Composable
 private fun LiveChatScreen(
-    title: String, autoDeleteNote: String, items: List<ChatProofItem>, isAdmin: Boolean, isGroupChat: Boolean = false,
+    title: String, autoDeleteNote: String, items: List<ChatProofItem>,
+    riders: List<RiderAccount> = emptyList(),
+    isAdmin: Boolean, isGroupChat: Boolean = false,
+    onlyAdminMode: Boolean = false,
+    onToggleOnlyAdmin: (Boolean) -> Unit = {},
     draft: String, attachedLabel: String?, isRecordingAudio: Boolean = false, audioRecordSeconds: Int = 0,
     pendingAudioFile: String? = null, pendingMediaPreview: String? = null, showGroupInviteBadge: Boolean = false,
     onInviteGroupCall: () -> Unit = {}, onDraftChange: (String) -> Unit, onBack: () -> Unit, onGoRiderHome: () -> Unit = onBack,
     onPickMedia: () -> Unit, onAudioRec: () -> Unit, onConfirmPendingMedia: () -> Unit = {}, onRejectPendingMedia: () -> Unit = {},
     onOnlineCall: () -> Unit, onSend: () -> Unit, onDownloadMedia: (ChatProofItem) -> Unit,
+    onPreviewRider: (RiderAccount) -> Unit = {},
     onApprove: (ChatProofItem, Int) -> Unit, onFakeCancel: (ChatProofItem) -> Unit,
     onManageAccount: (ChatProofItem) -> Unit = {}, onDeleteMessage: (ChatProofItem) -> Unit = {}, onClearAllMessages: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val mediaPlayer = remember { MediaPlayer() }
     var playingAudioId by remember { mutableStateOf<String?>(null) }
+    var groupTab by remember { mutableStateOf("ONLINE") }
     DisposableEffect(Unit) { onDispose { runCatching { mediaPlayer.stop(); mediaPlayer.release() } } }
 
     Column(modifier = Modifier.fillMaxSize().padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -2355,6 +2481,12 @@ private fun LiveChatScreen(
             Button(onClick = onOnlineCall, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp), colors = ButtonDefaults.buttonColors(containerColor = GreenBtn)) { Text("Call", fontSize = 11.sp) }
             Button(onClick = onGoRiderHome, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp), colors = ButtonDefaults.buttonColors(containerColor = RedBtn)) { Text("Back", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
         }
+        if (isGroupChat && isAdmin) {
+            Row(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(NavyPanel).padding(horizontal = 8.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Only Admin Chat", color = GoldSoft, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Switch(checked = onlyAdminMode, onCheckedChange = onToggleOnlyAdmin, modifier = Modifier.height(28.dp))
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(value = draft, onValueChange = onDraftChange, modifier = Modifier.weight(1f), textStyle = TextStyle(color = Color.White, fontSize = 12.sp), colors = whiteFieldColors(), placeholder = { Text(attachedLabel?.let { "Ready ($it)" } ?: "Type message...", color = Color(0xFF94A3B8), fontSize = 11.sp) })
             Button(onClick = onSend, colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = NavyBg)) { Text("Send", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
@@ -2366,9 +2498,22 @@ private fun LiveChatScreen(
             }
         }
         if (isGroupChat) {
-            Row(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(NavyPanel).border(1.dp, BorderGold.copy(alpha = 0.45f), RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Online / Offline:", color = GoldSoft, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                Text("Tap rider icon to download photo", color = Color.LightGray, fontSize = 10.sp)
+            val onlineRiders = riders.filter { it.isOnline && !it.isBlocked }
+            val offlineRiders = riders.filter { !it.isOnline || it.isBlocked }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                CompactPill("Online (${onlineRiders.size})", groupTab == "ONLINE", Modifier.weight(1f)) { groupTab = "ONLINE" }
+                CompactPill("Offline (${offlineRiders.size})", groupTab == "OFFLINE", Modifier.weight(1f)) { groupTab = "OFFLINE" }
+            }
+            val shown = if (groupTab == "ONLINE") onlineRiders else offlineRiders
+            if (shown.isNotEmpty()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+                    shown.take(6).forEach { r ->
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable { onPreviewRider(r) }) {
+                            RiderPhotoAvatar(r.name, Modifier.size(30.dp))
+                            Text(r.name, color = Color.White, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
             }
         }
         if (showGroupInviteBadge) {
@@ -2434,7 +2579,7 @@ private fun LiveChatScreen(
                                 }
                             )
                         }
-                        if (item.isPhoto || item.isVideo || item.isAudio || item.mediaUri != null) {
+                        if ((item.isPhoto || item.isVideo) && !item.isAudio) {
                             Text("Download", color = GoldAccent, fontSize = 11.sp, modifier = Modifier.clickable { onDownloadMedia(item) })
                         }
                     }
@@ -2525,6 +2670,13 @@ private fun AdminDashboardScreen(
             Button(onClick = onToggleAdminOnline, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = if (adminOnline) GreenBtn else RedBtn)) {
                 Text(if (adminOnline) "Admin: ONLINE" else "Admin: OFFLINE", fontSize = 11.sp)
             }
+        }
+        Button(
+            onClick = onToggleGroupInviteCall,
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = if (groupInviteCallActive) RedBtn else GreenBtn)
+        ) {
+            Text(if (groupInviteCallActive) "Stop Group Audio Call Invite" else "Invite All Riders (Group Audio Call)", fontSize = 11.sp, fontWeight = FontWeight.Bold)
         }
         Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(NavyPanel).border(1.dp, BorderGold, RoundedCornerShape(10.dp)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Publish Notice", color = GoldAccent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
