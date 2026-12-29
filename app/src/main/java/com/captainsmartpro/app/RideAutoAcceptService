@@ -9,6 +9,7 @@ import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import java.util.ArrayDeque
@@ -22,10 +23,16 @@ object AutoAcceptGateConfig {
     @Volatile var maxDropKm: Double = 100.0
     @Volatile var minFareRupees: Int = 50
     @Volatile var parcelOnlyMode: Boolean = false
+    @Volatile var matchButtonEnabled: Boolean = true
+    @Volatile var onlyRapido: Boolean = true
+    @Volatile var olaUberEnabled: Boolean = false
+    @Volatile var lastAcceptedTimestampMs: Long = 0L
+    @Volatile var sessionAcceptedCount: Int = 0
 }
 
 class RideAutoAcceptService : AccessibilityService() {
 
+    private val tag = "CaptainSmartAuto"
     private val mainHandler = Handler(Looper.getMainLooper())
     private var retryRunnable: Runnable? = null
     private var retryCount = 0
@@ -33,34 +40,78 @@ class RideAutoAcceptService : AccessibilityService() {
     private var lastHandledSignature = ""
     private var lastHandledAtMs = 0L
     private var lastEventPkg = "com.rapido.rider"
+    private var lastAcceptedSignature = ""
+    private var lastAcceptedAtMs = 0L
 
     private val minRetryDelayMs = 180L
     private val maxRetryDelayMs = 2000L
+    private val maxRetryAttemptsPerOffer = 120
+    private val duplicateOfferCooldownMs = 3500L
+    private val acceptedCooldownMs = 5000L
 
     private data class RideTelemetry(
         val pickupKm: Double = 0.0,
         val dropKm: Double = 0.0,
-        val totalFare: Double = 0.0
+        val baseFare: Double = 0.0,
+        val tipAmount: Double = 0.0,
+        val totalFare: Double = 0.0,
+        val isParcel: Boolean = false,
+        val rawSummary: String = ""
+    )
+
+    private data class ScoredNode(
+        val node: AccessibilityNodeInfo,
+        val score: Int,
+        val matchedLabel: String
+    )
+
+    private val supportedPlatformPackages = setOf(
+        "com.rapido.rider",
+        "com.rapido.captain",
+        "com.olacabs.oladriver",
+        "com.olacabs.driver",
+        "com.ubercab.driver",
+        "com.uber.driver",
+        "in.swiggy.deliveryapp",
+        "com.application.zomato.district"
     )
 
     private val blockedKeywords = setOf(
         "reject", "decline", "cancel", "close", "dismiss", "skip", "ignore", "no thanks",
-        "अस्वीकार", "रद्द", "निरस्त", "बंद करें", "छोड़ें", "मना करें",
-        "অস্বীকার", "বাতিল", "বন্ধ কৰক", "বাদ দিয়ক",
+        "not now", "later", "pass", "go offline", "offline", "end trip", "logout",
+        "अस्वीकार", "रद्द", "निरस्त", "बंद करें", "छोड़ें", "मना करें", "नहीं",
+        "অস্বীকার", "বাতিল", "বন্ধ কৰক", "বাদ দিয়ক", "নাকচ",
         "প্রত্যাখ্যান", "বাতিল", "বন্ধ করুন", "বাদ দিন",
-        "நிராகரி", "ரத்து", "மூடு", "தவிர்",
+        "நிராகரி", "ரத்து", "மூடு", "தவிர்", "வேண்டாம்",
         "తిరస్కరించండి", "రద్దు", "మూసివేయండి", "వదిలేయండి",
         "ನಿರಾಕರಿಸಿ", "ರದ್ದು", "ಮುಚ್ಚಿ", "ಬಿಟ್ಟುಬಿಡಿ",
         "നിരസിക്കുക", "റദ്ദാക്കുക", "അടയ്ക്കുക", "ഒഴിവാക്കുക",
         "नाकार", "रद्द", "बंद करा", "वगळा",
         "નકારો", "રદ", "બંધ કરો", "છોડો",
         "ਰੱਦ ਕਰੋ", "ਮਨਜ਼ੂਰ ਨਹੀਂ", "ਬੰਦ ਕਰੋ",
-        "अस्वीकार", "रद्द", "बंद", "खारिज", "ନାକଚ", "বাতিল", "নালাগে"
+        "खारिज", "ନାକଚ", "বাতিল", "নালাগে"
+    )
+
+    private val exactAcceptKeywords = setOf(
+        "accept", "confirm", "match", "claim", "book", "take", "ok", "yes",
+        "स्वीकार", "स्वीकार करें", "कन्फर्म", "कन्फर्म करें", "मैच", "मिलान", "मानें",
+        "स्वीकारा", "मान्य करा", "मंजूर करा", "कबूल",
+        "સ્વીકાર", "પુષ્ટિ", "મેચ",
+        "ਪ੍ਰਵਾਨ", "ਪੁਸ਼ਟੀ", "ਮੈਚ",
+        "গ্রহণ", "নিশ্চিত", "ম্যাচ", "গ্ৰহণ", "মিল",
+        "ஏற்க", "ஏற்றுக்கொள்", "உறுதி", "பொருத்தம்",
+        "అంగీకరించు", "నిర్ధారించు", "సరిపోలిక",
+        "ಒಪ್ಪಿಕೊಳ್ಳಿ", "ದೃಢೀಕರಿಸಿ", "ಹೊಂದಾಣಿಕೆ",
+        "സ്വീകരിക്കുക", "സ്ഥിരീകരിക്കുക", "പൊരുത്തം",
+        "ଗ୍ରହଣ", "ନିଶ୍ଚିତ", "ସଂଯୋଗ",
+        "قبول", "تصدیق", "منظور"
     )
 
     private val acceptKeywords = listOf(
-        "accept", "accept ride", "accept order", "accept trip",
-        "confirm", "confirm ride", "confirm booking", "match", "match ride", "book", "claim", "take order", "go online", "got it",
+        "accept", "accept ride", "accept order", "accept trip", "accept request", "accept booking",
+        "confirm", "confirm ride", "confirm booking", "confirm order",
+        "match", "match ride", "match now", "book", "claim", "take order", "take ride",
+        "go online", "got it", "start ride",
         "स्वीकार", "राइड स्वीकार", "ऑर्डर स्वीकार", "कन्फर्म", "कन्फर्म करें", "मैच", "मिलान", "मानें",
         "स्वीकारा", "मान्य करा", "पुष्टी करा", "मॅच", "मंजूर करा", "कबूल",
         "સ્વીકાર", "પુષ્ટિ", "મેચ",
@@ -75,7 +126,53 @@ class RideAutoAcceptService : AccessibilityService() {
         "गृह्णातु", "स्वीकरोतु"
     )
 
+    private val parcelKeywords = setOf(
+        "parcel", "package", "delivery", "courier", "box", "local parcel",
+        "पार्सल", "डिलीवरी", "পার্চেল", "পার্সেল", "பார்சல்", "పార్సెల్", "ಪಾರ್ಸೆಲ್", "പാർസൽ"
+    )
+
+    private val passengerKeywords = setOf(
+        "passenger", "bike taxi", "auto ride", "cab ride", "pickup passenger", "ride"
+    )
+
+    private fun resolveAcceptedTtsMessage(lang: String): String {
+        return when (lang.trim().lowercase(Locale.ROOT)) {
+            "hindi" -> "राइड एक्सेप्ट हो गई"
+            "assamese" -> "ৰাইড গ্ৰহণ কৰা হ'ল"
+            "bengali" -> "রাইড গ্রহণ করা হয়েছে"
+            "tamil" -> "பயணம் ஏற்கப்பட்டது"
+            "telugu" -> "రైడ్ అంగీకరించబడింది"
+            "kannada" -> "ರೈಡ್ ಸ್ವೀಕರಿಸಲಾಗಿದೆ"
+            "malayalam" -> "യാത്ര സ്വീകരിച്ചു"
+            "marathi" -> "राइड स्वीकारली गेली"
+            "gujarati" -> "રાઈડ સ્વીકારવામાં આવી"
+            "punjabi" -> "ਰਾਈਡ ਸਵੀਕਾਰ ਕਰ ਲਈ ਗਈ ਹੈ"
+            "odia" -> "ରାଇଡ୍ ଗ୍ରହଣ କରାଯାଇଛି"
+            "urdu" -> "رائیڈ قبول ہو گئی"
+            else -> "Ride accepted successfully"
+        }
+    }
+
+    private fun isKnownRidePackage(pkg: String): Boolean {
+        val p = pkg.lowercase(Locale.ROOT)
+        if (p.isBlank()) return false
+        if (p in supportedPlatformPackages) return true
+        return p.contains("rapido") || p.contains("ola") || p.contains("uber")
+    }
+
+    private fun isAccountBlockedOrReset(): Boolean {
+        val mainPrefs = getSharedPreferences("captain_smart_pro_prefs", Context.MODE_PRIVATE)
+        val activePhone = mainPrefs.getString("rider_otp_phone", "")?.trim().orEmpty()
+        if (activePhone.isNotEmpty()) {
+            if (mainPrefs.getBoolean("rider_${activePhone}_deleted", false)) return true
+            if (mainPrefs.getBoolean("rider_${activePhone}_blocked", false)) return true
+        }
+        return false
+    }
+
     private fun isAutoAcceptPermitted(pkg: String): Boolean {
+        if (isAccountBlockedOrReset()) return false
+
         val cspPrefs = getSharedPreferences("csp_prefs", Context.MODE_PRIVATE)
         val mainPrefs = getSharedPreferences("captain_smart_pro_prefs", Context.MODE_PRIVATE)
 
@@ -86,20 +183,32 @@ class RideAutoAcceptService : AccessibilityService() {
             "auto_accept_on",
             cspPrefs.getBoolean("auto_accept_on", AutoAcceptGateConfig.autoAcceptEnabled)
         )
-        val matchEnabled = mainPrefs.getBoolean("match_button_enabled", true)
+        val matchEnabled = mainPrefs.getBoolean("match_button_enabled", AutoAcceptGateConfig.matchButtonEnabled)
         if (!AutoAcceptGateConfig.isPlanActive && !autoAcceptOn) return false
         if (!autoAcceptOn || !matchEnabled) return false
 
         if (pkg.isNotBlank()) {
             val isRapido = pkg.contains("rapido")
             val isOlaUber = pkg.contains("ola") || pkg.contains("uber")
-            val onlyRapido = mainPrefs.getBoolean("only_rapido", cspPrefs.getBoolean("only_rapido", true))
-            val olaUberEnabled = mainPrefs.getBoolean("ola_uber_enabled", cspPrefs.getBoolean("ola_uber_enabled", false))
+            val onlyRapido = mainPrefs.getBoolean(
+                "only_rapido",
+                cspPrefs.getBoolean("only_rapido", AutoAcceptGateConfig.onlyRapido)
+            )
+            val olaUberEnabled = mainPrefs.getBoolean(
+                "ola_uber_enabled",
+                cspPrefs.getBoolean("ola_uber_enabled", AutoAcceptGateConfig.olaUberEnabled)
+            )
 
             if (onlyRapido && !isRapido && !olaUberEnabled) return false
             if (!onlyRapido && !olaUberEnabled && isOlaUber) return false
+            if (!isKnownRidePackage(pkg) && !isRapido && !isOlaUber) return false
         }
         return true
+    }
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        Log.d(tag, "RideAutoAcceptService connected and ready (180ms+ progressive retry)")
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -116,33 +225,43 @@ class RideAutoAcceptService : AccessibilityService() {
         val root = rootInActiveWindow ?: return
         val texts = mutableListOf<String>()
         collectTexts(root, texts)
+        if (texts.isEmpty()) return
+
         val joinedText = texts.joinToString(" | ")
         val lowerText = joinedText.lowercase(Locale.ROOT)
 
         val mainPrefs = getSharedPreferences("captain_smart_pro_prefs", Context.MODE_PRIVATE)
         val cspPrefs = getSharedPreferences("csp_prefs", Context.MODE_PRIVATE)
 
-        val parsed = parseRideTelemetry(joinedText)
+        val parsed = parseRideTelemetry(joinedText, lowerText)
         val parcelMode = mainPrefs.getBoolean(
             "parcel_only_mode",
             cspPrefs.getBoolean("parcel_on", AutoAcceptGateConfig.parcelOnlyMode)
         )
-        val isParcelRide = lowerText.contains("parcel") || lowerText.contains("package") || joinedText.contains("पार्सल")
-        if (parcelMode && !isParcelRide && lowerText.contains("passenger")) {
+        if (parcelMode && !parsed.isParcel && passengerKeywords.any { lowerText.contains(it) }) {
             return
         }
 
-        val pickupFilterOn = cspPrefs.getBoolean("pickup_filter_on", true)
+        val pickupFilterOn = mainPrefs.getBoolean(
+            "pickup_cap_enabled",
+            cspPrefs.getBoolean("pickup_filter_on", true)
+        )
         val maxPickupKm = mainPrefs.getString("pickup_max", null)?.toDoubleOrNull()
             ?: cspPrefs.getString("pickup_km", null)?.toDoubleOrNull()
             ?: AutoAcceptGateConfig.maxPickupKm
 
-        val dropFilterOn = cspPrefs.getBoolean("drop_filter_on", true)
+        val dropFilterOn = mainPrefs.getBoolean(
+            "drop_cap_enabled",
+            cspPrefs.getBoolean("drop_filter_on", true)
+        )
         val maxDropKm = mainPrefs.getString("drop_max", null)?.toDoubleOrNull()
             ?: cspPrefs.getString("drop_km", null)?.toDoubleOrNull()
             ?: AutoAcceptGateConfig.maxDropKm
 
-        val minFareFilterOn = cspPrefs.getBoolean("min_fare_filter_on", true)
+        val minFareFilterOn = mainPrefs.getBoolean(
+            "min_fare_enabled",
+            cspPrefs.getBoolean("min_fare_filter_on", true)
+        )
         val minFare = mainPrefs.getString("min_fare_tip", null)?.toIntOrNull()
             ?: cspPrefs.getString("min_fare", null)?.toIntOrNull()
             ?: AutoAcceptGateConfig.minFareRupees
@@ -153,10 +272,15 @@ class RideAutoAcceptService : AccessibilityService() {
 
         val targetNode = findAcceptNode(root) ?: return
         val platform = detectPlatform(lastEventPkg)
-        val signature = "${platform}_${parsed.pickupKm}_${parsed.dropKm}_${parsed.totalFare}_${targetNode.text}"
+        val targetLabel = (targetNode.text?.toString() ?: targetNode.contentDescription?.toString().orEmpty()).trim()
+        val signature = "${platform}_${parsed.pickupKm}_${parsed.dropKm}_${parsed.totalFare}_$targetLabel"
         val now = System.currentTimeMillis()
 
-        if (signature != lastHandledSignature || (now - lastHandledAtMs) > 3500L) {
+        if (signature == lastAcceptedSignature && (now - lastAcceptedAtMs) < acceptedCooldownMs) {
+            return
+        }
+
+        if (signature != lastHandledSignature || (now - lastHandledAtMs) > duplicateOfferCooldownMs) {
             lastHandledSignature = signature
             lastHandledAtMs = now
             retryCount = 0
@@ -165,13 +289,17 @@ class RideAutoAcceptService : AccessibilityService() {
             cancelPendingRetries()
         }
 
+        // पहली कोशिश तुरंत (0.00ms instant attempt)
         if (tryClickNodeOrGesture(targetNode)) {
+            lastAcceptedSignature = signature
+            lastAcceptedAtMs = System.currentTimeMillis()
             sendVerifiedAccepted(parsed, platform, parcelMode, retryCount + 1)
             return
         }
 
+        // अगर पहली कोशिश में बटन ने रिस्पॉन्ड न किया हो तो 180ms, 181ms, 182ms... प्रोग्रेसिव रिट्राई
         if (retryRunnable == null) {
-            scheduleRetryLoop(parsed, platform, parcelMode)
+            scheduleRetryLoop(parsed, platform, parcelMode, signature)
         }
     }
 
@@ -180,14 +308,25 @@ class RideAutoAcceptService : AccessibilityService() {
         return when {
             p.contains("ola") -> "Ola"
             p.contains("uber") -> "Uber"
+            p.contains("swiggy") -> "Swiggy"
+            p.contains("zomato") -> "Zomato"
             else -> "Rapido"
         }
     }
 
-    private fun scheduleRetryLoop(parsed: RideTelemetry, platform: String, parcelMode: Boolean) {
+    private fun scheduleRetryLoop(
+        parsed: RideTelemetry,
+        platform: String,
+        parcelMode: Boolean,
+        signature: String
+    ) {
         cancelPendingRetries()
         val runnable = object : Runnable {
             override fun run() {
+                if (retryCount >= maxRetryAttemptsPerOffer) {
+                    cancelPendingRetries()
+                    return
+                }
                 val activePkg = (rootInActiveWindow?.packageName?.toString() ?: lastEventPkg).lowercase(Locale.ROOT)
                 if (!isAutoAcceptPermitted(activePkg)) {
                     cancelPendingRetries()
@@ -199,6 +338,8 @@ class RideAutoAcceptService : AccessibilityService() {
                 retryCount += 1
 
                 if (node != null && tryClickNodeOrGesture(node)) {
+                    lastAcceptedSignature = signature
+                    lastAcceptedAtMs = System.currentTimeMillis()
                     sendVerifiedAccepted(parsed, platform, parcelMode, retryCount)
                     return
                 }
@@ -222,15 +363,17 @@ class RideAutoAcceptService : AccessibilityService() {
         val label = (node.text?.toString() ?: node.contentDescription?.toString().orEmpty())
             .trim()
             .lowercase(Locale.ROOT)
-        if (blockedKeywords.any { label.contains(it.lowercase(Locale.ROOT)) }) return false
+        if (label.isNotEmpty() && blockedKeywords.any { label.contains(it.lowercase(Locale.ROOT)) }) {
+            return false
+        }
 
-        if (node.isClickable && node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+        if (node.isEnabled && node.isClickable && node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
             return true
         }
         var parent = node.parent
         var depth = 0
-        while (parent != null && depth < 5) {
-            if (parent.isClickable && parent.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+        while (parent != null && depth < 6) {
+            if (parent.isEnabled && parent.isClickable && parent.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
                 return true
             }
             parent = parent.parent
@@ -255,24 +398,50 @@ class RideAutoAcceptService : AccessibilityService() {
     private fun findAcceptNode(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
         val queue = ArrayDeque<AccessibilityNodeInfo>()
         queue.add(root)
+        var best: ScoredNode? = null
+
+        val screenHeight = resources.displayMetrics.heightPixels.coerceAtLeast(1)
+
         while (queue.isNotEmpty()) {
             val current = queue.removeFirst()
             val label = (current.text?.toString() ?: current.contentDescription?.toString().orEmpty())
                 .trim()
                 .lowercase(Locale.ROOT)
-            val isBlocked = blockedKeywords.any { label.contains(it.lowercase(Locale.ROOT)) }
-            if (label.isNotEmpty() && !isBlocked && acceptKeywords.any { kw -> label == kw || label.contains(kw) }) {
-                return current
+
+            if (label.isNotEmpty()) {
+                val isBlocked = blockedKeywords.any { label.contains(it.lowercase(Locale.ROOT)) }
+                if (!isBlocked) {
+                    val exactMatch = exactAcceptKeywords.any { label == it }
+                    val partialMatch = acceptKeywords.any { kw -> label == kw || label.contains(kw) }
+                    if (exactMatch || partialMatch) {
+                        var score = if (exactMatch) 100 else 60
+                        if (current.isClickable) score += 25
+                        if (current.isEnabled) score += 10
+                        val rect = Rect()
+                        current.getBoundsInScreen(rect)
+                        if (rect.centerY() > (screenHeight * 0.5f)) {
+                            score += 20
+                        }
+                        if (rect.width() > 100 && rect.height() > 60) {
+                            score += 10
+                        }
+                        if (best == null || score > best.score) {
+                            best = ScoredNode(current, score, label)
+                        }
+                    }
+                }
             }
+
             val count = current.childCount
             for (i in 0 until count) {
                 current.getChild(i)?.let { queue.add(it) }
             }
         }
-        return null
+        return best?.node
     }
 
     private fun collectTexts(node: AccessibilityNodeInfo, out: MutableList<String>) {
+        if (out.size >= 160) return
         node.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { out.add(it) }
         node.contentDescription?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { out.add(it) }
         val count = node.childCount
@@ -281,7 +450,7 @@ class RideAutoAcceptService : AccessibilityService() {
         }
     }
 
-    private fun parseRideTelemetry(text: String): RideTelemetry {
+    private fun parseRideTelemetry(text: String, lowerText: String): RideTelemetry {
         val kmRegex = Regex("""(\d+(?:\.\d+)?)\s*(?:km|KM|किमी|किमी\.|कमी|kms?)""")
         val kmMatches = kmRegex.findAll(text)
             .mapNotNull { it.groupValues.getOrNull(1)?.toDoubleOrNull() }
@@ -289,19 +458,54 @@ class RideAutoAcceptService : AccessibilityService() {
         val pickupKm = kmMatches.getOrNull(0) ?: 0.0
         val dropKm = kmMatches.getOrNull(1) ?: 0.0
 
+        val tipRegex = Regex("""(?:tip|टिप|bonus|বোনাস|টিপ|\+)\s*(?:₹|Rs\.?|INR)?\s*(\d+(?:\.\d+)?)""", RegexOption.IGNORE_CASE)
+        val tipAmount = tipRegex.find(text)?.groupValues?.getOrNull(1)?.toDoubleOrNull() ?: 0.0
+
         val fareRegex = Regex("""(?:₹|Rs\.?|INR)\s*(\d+(?:\.\d+)?)""", RegexOption.IGNORE_CASE)
         val fareMatches = fareRegex.findAll(text)
             .mapNotNull { it.groupValues.getOrNull(1)?.toDoubleOrNull() }
             .toList()
-        val totalFare = fareMatches.maxOrNull() ?: 0.0
 
-        return RideTelemetry(pickupKm = pickupKm, dropKm = dropKm, totalFare = totalFare)
+        val maxFare = fareMatches.maxOrNull() ?: 0.0
+        val baseFare = if (tipAmount > 0.0 && maxFare > tipAmount) maxFare else maxFare
+        val totalFare = if (tipAmount > 0.0 && fareMatches.size >= 2) {
+            (fareMatches.firstOrNull() ?: 0.0) + tipAmount
+        } else {
+            maxFare + if (tipAmount > 0.0 && tipAmount != maxFare) tipAmount else 0.0
+        }
+
+        val isParcel = parcelKeywords.any { lowerText.contains(it.lowercase(Locale.ROOT)) }
+
+        return RideTelemetry(
+            pickupKm = pickupKm,
+            dropKm = dropKm,
+            baseFare = baseFare,
+            tipAmount = tipAmount,
+            totalFare = totalFare,
+            isParcel = isParcel,
+            rawSummary = text.take(160)
+        )
+    }
+
+    private fun recordLocalAcceptedStats(fare: Double, attempts: Int) {
+        val now = System.currentTimeMillis()
+        AutoAcceptGateConfig.lastAcceptedTimestampMs = now
+        AutoAcceptGateConfig.sessionAcceptedCount += 1
+        val mainPrefs = getSharedPreferences("captain_smart_pro_prefs", Context.MODE_PRIVATE)
+        val prevCount = mainPrefs.getInt("auto_accepted_total_count", 0)
+        mainPrefs.edit()
+            .putInt("auto_accepted_total_count", prevCount + 1)
+            .putLong("last_auto_accepted_at", now)
+            .putInt("last_retry_attempts", attempts)
+            .putString("last_accepted_fare", fare.toString())
+            .apply()
     }
 
     private fun sendVerifiedAccepted(parsed: RideTelemetry, platform: String, parcelMode: Boolean, attempts: Int) {
         val mainPrefs = getSharedPreferences("captain_smart_pro_prefs", Context.MODE_PRIVATE)
         val lang = mainPrefs.getString("selected_language", "English") ?: "English"
-        val ttsMsg = IndianLanguagesSupport.resolveOption(lang).rideAcceptedMsg
+        val ttsMsg = resolveAcceptedTtsMessage(lang)
+        recordLocalAcceptedStats(parsed.totalFare, attempts)
 
         val intent = Intent("$packageName.ACTION_RIDE_ACCEPTED").apply {
             setPackage(packageName)
@@ -310,13 +514,16 @@ class RideAutoAcceptService : AccessibilityService() {
             putExtra("ride_id", "${platform.lowercase(Locale.ROOT)}_${System.currentTimeMillis()}")
             putExtra("pickup_km", parsed.pickupKm)
             putExtra("drop_km", parsed.dropKm)
+            putExtra("base_fare", parsed.baseFare)
             putExtra("fare", parsed.totalFare)
-            putExtra("tip", 0)
-            putExtra("parcel_mode", parcelMode)
+            putExtra("tip", parsed.tipAmount.toInt())
+            putExtra("parcel_mode", parcelMode || parsed.isParcel)
             putExtra("retry_attempts", attempts)
             putExtra("tts_message", ttsMsg)
+            putExtra("raw_summary", parsed.rawSummary)
         }
         sendBroadcast(intent)
+        Log.d(tag, "Ride accepted on $platform | Fare=₹${parsed.totalFare} | Tip=₹${parsed.tipAmount} | Attempts=$attempts")
         cancelPendingRetries()
     }
 
