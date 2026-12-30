@@ -95,6 +95,7 @@ object RiderSyncHelper {
         permissions: Map<String, Boolean>,
         otpVerified: Boolean,
         retryStartMs: Int = 180,
+        photoB64: String = "",
         onDone: (Boolean) -> Unit = {}
     ) {
         val cleanPhone = normalizePhone(phone)
@@ -103,7 +104,7 @@ object RiderSyncHelper {
             return
         }
         val now = System.currentTimeMillis()
-        val payload = mapOf<String, Any>(
+        val payload = mutableMapOf<String, Any>(
             "phone" to cleanPhone,
             "name" to name.trim(),
             "vehicle" to vehicle.trim(),
@@ -117,6 +118,10 @@ object RiderSyncHelper {
             "updatedAt" to now,
             "lastActiveAt" to now
         )
+        if (photoB64.isNotBlank()) {
+            payload["photoB64"] = photoB64
+            payload["photoUrl"] = photoB64
+        }
         rootRef.child("riders").child(cleanPhone).updateChildren(payload)
         rootRef.child("captain_smart_pro").child("riders").child(cleanPhone)
             .updateChildren(payload)
