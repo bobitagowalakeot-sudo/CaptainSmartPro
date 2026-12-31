@@ -1,9 +1,11 @@
 package com.captainsmartpro.app
 
 import android.Manifest
+import android.content.BroadcastReceiver
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -65,6 +67,8 @@ import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.DatabaseReference
 import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.ValueEventListener
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -339,6 +343,59 @@ private fun setSpeakerphoneCompat(audioManager: AudioManager?, enabled: Boolean)
 
 private fun adjustDaysClamped(current: Int, delta: Int): Int =
     (current + delta).coerceIn(0, 365)
+
+private fun loadRideHistoryFromPrefs(prefs: SharedPreferences): List<RideHistoryRecord> {
+    val now = System.currentTimeMillis()
+    val twelveHoursMs = TimeUnit.HOURS.toMillis(12L)
+    val raw = prefs.getString("ride_history_json", "[]") ?: "[]"
+    val list = mutableListOf<RideHistoryRecord>()
+    runCatching {
+        val arr = JSONArray(raw)
+        val cleanArr = JSONArray()
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i) ?: continue
+            val created = obj.optLong("createdAtMillis", 0L)
+            if (created > 0L && (now - created) < twelveHoursMs) {
+                cleanArr.put(obj)
+                list.add(
+                    RideHistoryRecord(
+                        id = obj.optString("id", "r_$created"),
+                        pickupKm = obj.optString("pickupKm", "N/A"),
+                        dropKm = obj.optString("dropKm", "N/A"),
+                        amount = obj.optString("amount", "₹0"),
+                        pickupAddress = obj.optString("pickupAddress", "Pickup Location"),
+                        dropAddress = obj.optString("dropAddress", "Drop Location"),
+                        status = obj.optString("status", "Accepted"),
+                        createdAtMillis = created
+                    )
+                )
+            }
+        }
+        if (cleanArr.length() != arr.length()) {
+            prefs.edit().putString("ride_history_json", cleanArr.toString()).apply()
+        }
+    }
+    return list.sortedByDescending { it.createdAtMillis }
+}
+
+private fun saveRideHistoryToPrefs(prefs: SharedPreferences, items: List<RideHistoryRecord>) {
+    val arr = JSONArray()
+    items.forEach { rec ->
+        arr.put(
+            JSONObject().apply {
+                put("id", rec.id)
+                put("pickupKm", rec.pickupKm)
+                put("dropKm", rec.dropKm)
+                put("amount", rec.amount)
+                put("pickupAddress", rec.pickupAddress)
+                put("dropAddress", rec.dropAddress)
+                put("status", rec.status)
+                put("createdAtMillis", rec.createdAtMillis)
+            }
+        )
+    }
+    prefs.edit().putString("ride_history_json", arr.toString()).apply()
+}
 
 private fun encodePhotoUriToBase64(context: Context, uri: Uri?): String {
     if (uri == null) return ""
@@ -702,11 +759,11 @@ fun CaptainSmartProApp(
             )
         )
     }
-    var rideHistory by remember { mutableStateOf(emptyList<RideHistoryRecord>()) }
+    var rideHistory by remember { mutableStateOf(loadRideHistoryFromPrefs(prefs)) }
 
-    var todayRideCount by remember { mutableIntStateOf(0) }
-    var todayEarningRupees by remember { mutableIntStateOf(0) }
-    var allTodayEarningRupees by remember { mutableIntStateOf(0) }
+    var todayRideCount by remember { mutableIntStateOf(prefs.getInt("today_rides_count", 0)) }
+    var todayEarningRupees by remember { mutableIntStateOf(prefs.getInt("today_earning_rupees", 0)) }
+    var allTodayEarningRupees by remember { mutableIntStateOf(prefs.getInt("total_earning_rupees", 0)) }
     var showTargetCelebration by remember { mutableStateOf(false) }
     var celebrationShownFor2000 by remember { mutableStateOf(false) }
     var showOfflineCallNotice by remember { mutableStateOf(false) }
@@ -758,7 +815,6 @@ fun CaptainSmartProApp(
             movementState = liveMoveState,
             photoUriStr = riderPhotoUri?.toString()
         )
-    // प्लान खत्म होने पर लॉक; एडमिन अप्रूवल के बाद ही चालू
     val riderUnlocked = otpVerified && currentRider.isApproved && currentRider.validityDays > 0 && !currentRider.isBlocked
 
     var pickupMax by remember { mutableStateOf(prefs.getString("pickup_max", "50") ?: "50") }
@@ -808,6 +864,36 @@ fun CaptainSmartProApp(
         if (uri != null) {
             riderPhotoUri = uri
             prefs.edit().putString("rider_photo_uri", uri.toString()).apply()
+        }
+    }
+
+    // Live BroadcastReceiver so accepted rides appear immediately in 12h Ride History & stats
+    DisposableEffect(context) {
+        val filter = IntentFilter("${context.packageName}.ACTION_RIDE_ACCEPTED")
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                rideHistory = loadRideHistoryFromPrefs(prefs)
+                todayRideCount = prefs.getInt("today_rides_count", 0)
+                todayEarningRupees = prefs.getInt("today_earning_rupees", 0)
+                allTodayEarningRupees = prefs.getInt("total_earning_rupees", 0)
+            }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            context.registerReceiver(receiver, filter)
+        }
+        onDispose {
+            runCatching { context.unregisterReceiver(receiver) }
+        }
+    }
+
+    LaunchedEffect(screen) {
+        if (screen == AppScreen.HISTORY_12H || screen == AppScreen.RIDER_HOME || screen == AppScreen.ADMIN_DASHBOARD) {
+            rideHistory = loadRideHistoryFromPrefs(prefs)
+            todayRideCount = prefs.getInt("today_rides_count", todayRideCount)
+            todayEarningRupees = prefs.getInt("today_earning_rupees", todayEarningRupees)
+            allTodayEarningRupees = prefs.getInt("total_earning_rupees", allTodayEarningRupees)
         }
     }
 
@@ -927,11 +1013,15 @@ fun CaptainSmartProApp(
                     photoUriStr = row.photoUrl.ifBlank { null }
                 )
             }
-            todayRideCount = riders.sumOf { it.todayRides }
-            todayEarningRupees = rideHistory.sumOf {
+            val localToday = prefs.getInt("today_rides_count", 0)
+            val localTotal = prefs.getInt("total_rides_count", 0)
+            val localTodayEarn = prefs.getInt("today_earning_rupees", 0)
+            val localTotalEarn = prefs.getInt("total_earning_rupees", 0)
+            todayRideCount = max(localToday, riders.sumOf { it.todayRides })
+            todayEarningRupees = max(localTodayEarn, rideHistory.sumOf {
                 it.amount.replace("₹", "").trim().toIntOrNull() ?: 0
-            }
-            allTodayEarningRupees = riders.sumOf { it.earnings }.coerceAtLeast(todayEarningRupees)
+            })
+            allTodayEarningRupees = max(localTotalEarn, riders.sumOf { it.earnings }.coerceAtLeast(todayEarningRupees))
         }
         val socialListener = RiderSyncHelper.listenSocialLinks { map ->
             map["facebook"]?.takeIf { it.isNotBlank() }?.let { socialFb = it }
@@ -1132,7 +1222,6 @@ fun CaptainSmartProApp(
         }
     }
 
-    // Live Chat: सिर्फ़ फोटो (पेमेंट स्क्रीनशॉट/इमेज) चुनें — वीडियो हटाया गया है
     val mediaPickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             val label = uri.lastPathSegment ?: "photo.jpg"
@@ -1696,6 +1785,7 @@ fun CaptainSmartProApp(
                                 if (activeHistory.isNotEmpty()) {
                                     TextButton(onClick = {
                                         rideHistory = emptyList()
+                                        saveRideHistoryToPrefs(prefs, emptyList())
                                         Toast.makeText(context, "Ride history cleared", Toast.LENGTH_SHORT).show()
                                     }) { Text("All Remove", color = Color(0xFFFFCA5A5), fontSize = 11.sp) }
                                 }
@@ -1711,7 +1801,11 @@ fun CaptainSmartProApp(
                                         ) {
                                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                                 Text("${rec.status} • Amount: ${rec.amount}", color = Color(0xFF4ADE80), fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                                                Text("Remove", color = Color(0xFFFFCA5A5), fontSize = 10.sp, modifier = Modifier.clickable { rideHistory = rideHistory.filterNot { it.id == rec.id } })
+                                                Text("Remove", color = Color(0xFFFFCA5A5), fontSize = 10.sp, modifier = Modifier.clickable {
+                                                    val updated = rideHistory.filterNot { it.id == rec.id }
+                                                    rideHistory = updated
+                                                    saveRideHistoryToPrefs(prefs, updated)
+                                                })
                                             }
                                             Text("Pickup: ${rec.pickupKm} • ${rec.pickupAddress}", color = Color.White, fontSize = 11.sp)
                                             Text("Drop: ${rec.dropKm} • ${rec.dropAddress}", color = GoldSoft, fontSize = 11.sp)
@@ -1901,7 +1995,6 @@ fun CaptainSmartProApp(
                 text = {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         RiderPhotoAvatar(pr.name, pr.photoUriStr, Modifier.size(160.dp))
-                        // प्राइवेसी: मोबाइल नंबर सिर्फ़ एडमिन को दिखेगा
                         if (isAdminScreen) {
                             Text("Mobile: ${pr.phone} • Validity: ${pr.validityDays}d", color = GoldSoft, fontSize = 12.sp)
                         } else {
@@ -2135,7 +2228,6 @@ fun CaptainSmartProApp(
                             Text("GPS: ${r.gps} (${r.movementState})", color = Color(0xFF4ADE80), fontSize = 10.sp)
                         }
                     }
-                    // Admin Panel Only: Online Call + Offline Call (राइडर के नंबर के साथ)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Button(
                             onClick = {
@@ -2743,8 +2835,6 @@ private fun LiveChatScreen(
             )
             Button(onClick = onSend, colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = NavyBg)) { Text("Send", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
         }
-        // Group Chat: सिर्फ़ टेक्स्ट मैसेज / लिंक (Photo, Video, Audio Rec हटाए गए)
-        // Live Chat: सिर्फ़ Send Photo + Audio Rec (Video हटाया गया)
         if (!isGroupChat) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedButton(onClick = onPickMedia, modifier = Modifier.weight(1f)) {
