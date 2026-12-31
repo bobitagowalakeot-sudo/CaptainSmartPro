@@ -5,17 +5,14 @@ import android.content.SharedPreferences
 import java.util.Locale
 
 /**
- * Captain Smart Pro — Strict Auto-Accept Gate & Filter Configuration
+ * Captain Smart Pro — Strict Dynamic Auto-Accept Gate & Filter Configuration
  *
- * Rules enforced in shouldAcceptRide():
- * 1. If Plan is expired/inactive OR Auto Accept is OFF -> NEVER accept.
- * 2. If a filter toggle is ON -> Strictly enforce its limit:
- *    - Pickup Max (e.g., 1.0 km): accept ONLY if pickupKm <= 1.0
- *    - Drop Max (e.g., 4.0 km): accept ONLY if dropKm <= 4.0
- *    - Min Fare (e.g., ₹50): accept ONLY if fareRupees >= 50
- *    - Parcel Only Mode: accept ONLY if ride is a parcel/delivery order
- *      (and STILL enforce Pickup, Drop, Min Fare limits if those toggles are ON)
- * 3. If ALL filter toggles are OFF and Auto Accept is ON -> Directly accept the ride!
+ * नियम (Strict Rules):
+ * 1. अगर Plan Active नहीं है या Auto Accept OFF है -> कभी राइड एक्सेप्ट नहीं होगी।
+ * 2. जो भी फ़िल्टर बटन (Toggle) ON रहेगा, ठीक उसी पर नियम लागू होगा।
+ * 3. जो भी फ़िल्टर बटन OFF रहेगा, उसकी लिमिट को पूरी तरह नज़रअंदाज़ (ignore) किया जाएगा।
+ * 4. कोई भी नंबर हार्डकोड नहीं है — राइडर ऐप में जो भी नंबर लिखेगा, वही सटीक लिमिट लागू होगी।
+ * 5. अगर सभी फ़िल्टर बटन OFF हैं और Auto Accept ON है -> आने वाली राइड सीधे एक्सेप्ट होगी।
  */
 object AutoAcceptGateConfig {
 
@@ -27,22 +24,22 @@ object AutoAcceptGateConfig {
     @Volatile var matchButtonEnabled: Boolean = true
     @Volatile var ttsEnabled: Boolean = true
 
-    // Filter Toggles (ON / OFF)
-    @Volatile var pickupCapEnabled: Boolean = true
-    @Volatile var dropCapEnabled: Boolean = true
-    @Volatile var minFareEnabled: Boolean = true
+    // Filter Toggles (ON / OFF) — केवल ON बटन ही लागू होंगे
+    @Volatile var pickupCapEnabled: Boolean = false
+    @Volatile var dropCapEnabled: Boolean = false
+    @Volatile var minFareEnabled: Boolean = false
     @Volatile var parcelOnlyMode: Boolean = false
 
-    // Filter Limits
-    @Volatile var maxPickupKm: Double = 50.0
-    @Volatile var maxDropKm: Double = 100.0
-    @Volatile var minFareRupees: Int = 50
+    // Dynamic Filter Limits — राइडर द्वारा सेट किए गए वास्तविक मान
+    @Volatile var maxPickupKm: Double = 0.0
+    @Volatile var maxDropKm: Double = 0.0
+    @Volatile var minFareRupees: Int = 0
 
-    // App Selection Toggles
+    // Platform Selection Toggles
     @Volatile var onlyRapido: Boolean = true
     @Volatile var olaUberEnabled: Boolean = false
 
-    // Retry Timing (Non-stop progressive retry: 180ms -> 181ms -> 182ms...)
+    // Non-Stop Progressive Retry Timing (180ms -> 181ms -> 182ms...)
     @Volatile var retryStartMs: Long = 180L
     @Volatile var retryStepMs: Long = 1L
     @Volatile var progressiveRetryEnabled: Boolean = true
@@ -50,50 +47,48 @@ object AutoAcceptGateConfig {
 
     /**
      * Loads the latest saved settings from SharedPreferences into memory.
-     * Call this inside RideAutoAcceptService before evaluating any ride!
+     * RideAutoAcceptService हर इवेंट पर इसे कॉल करता है ताकि बैकग्राउंड में भी सही नियम लागू रहें।
      */
     fun syncFromPrefs(context: Context) {
         val prefs: SharedPreferences =
             context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
 
+        // Master States (persisted across app restart/background)
+        isPlanActive = prefs.getBoolean("is_plan_active", isPlanActive)
         autoAcceptEnabled = prefs.getBoolean("auto_accept_on", autoAcceptEnabled)
         matchButtonEnabled = prefs.getBoolean("match_button_enabled", matchButtonEnabled)
         ttsEnabled = prefs.getBoolean("play_sound_tts", ttsEnabled)
 
+        // Individual Filter Switches
         pickupCapEnabled = prefs.getBoolean("pickup_cap_enabled", pickupCapEnabled)
         dropCapEnabled = prefs.getBoolean("drop_cap_enabled", dropCapEnabled)
         minFareEnabled = prefs.getBoolean("min_fare_enabled", minFareEnabled)
         parcelOnlyMode = prefs.getBoolean("parcel_only_on", parcelOnlyMode)
 
-        maxPickupKm = prefs.getString("pickup_max", "50")?.trim()?.toDoubleOrNull() ?: maxPickupKm
-        maxDropKm = prefs.getString("drop_max", "100")?.trim()?.toDoubleOrNull() ?: maxDropKm
-        minFareRupees = prefs.getString("min_fare_tip", "50")?.trim()?.toIntOrNull() ?: minFareRupees
+        // Dynamic Limits (no hardcoded override; blank/invalid safely treated as 0)
+        maxPickupKm = prefs.getString("pickup_max", "")?.trim()?.toDoubleOrNull() ?: 0.0
+        maxDropKm = prefs.getString("drop_max", "")?.trim()?.toDoubleOrNull() ?: 0.0
+        minFareRupees = prefs.getString("min_fare_tip", "")?.trim()?.toIntOrNull() ?: 0
 
+        // App Selection Switches
         onlyRapido = prefs.getBoolean("only_rapido", onlyRapido)
         olaUberEnabled = prefs.getBoolean("ola_uber_enabled", olaUberEnabled)
 
+        // Retry Parameters
         retryStartMs = prefs.getLong("auto_accept_retry_start_ms", 180L).coerceAtLeast(100L)
         retryStepMs = prefs.getLong("auto_accept_retry_step_ms", 1L).coerceAtLeast(1L)
         progressiveRetryEnabled = prefs.getBoolean("auto_accept_progressive_retry", true)
         languageAgnosticAccept = prefs.getBoolean("language_agnostic_accept", true)
     }
 
-    /**
-     * Result object explaining why a ride was accepted or skipped.
-     */
     data class GateDecision(
         val accepted: Boolean,
-        val reason: String
+        val reason: String,
+        val checkedRules: List<String> = emptyList()
     )
 
     /**
-     * Checks whether the current ride matches the rider's exact saved rules.
-     *
-     * @param packageName Package name of the ride app (Rapido, Ola, Uber)
-     * @param pickupKm Parsed pickup distance in km (null if unreadable on screen)
-     * @param dropKm Parsed drop distance in km (null if unreadable on screen)
-     * @param fareRupees Parsed fare + tip in ₹ (null if unreadable on screen)
-     * @param isParcelRide True if the ride card indicates Parcel / Delivery / Package
+     * Evaluates a ride strictly against ONLY the toggles that are currently ON.
      */
     fun evaluateRide(
         packageName: String,
@@ -102,69 +97,84 @@ object AutoAcceptGateConfig {
         fareRupees: Int?,
         isParcelRide: Boolean
     ): GateDecision {
+        val checked = mutableListOf<String>()
+
         // 1. Master Gate
         if (!isPlanActive) {
-            return GateDecision(false, "Plan expired / waiting Admin approval")
+            return GateDecision(false, "Plan inactive / waiting Admin approval", checked)
         }
         if (!autoAcceptEnabled) {
-            return GateDecision(false, "Auto Accept is OFF")
+            return GateDecision(false, "Auto Accept switch is OFF", checked)
         }
 
-        // 2. App Filter Gate (Rapido / Ola / Uber)
+        // 2. App / Platform Gate (Rapido / Ola / Uber)
         val pkg = packageName.lowercase(Locale.ROOT)
         val isRapido = pkg.contains("rapido")
         val isOla = pkg.contains("olacabs") || pkg.contains("ola.")
         val isUber = pkg.contains("ubercab") || pkg.contains("uber.")
 
-        if (onlyRapido && !olaUberEnabled && (isOla || isUber)) {
-            return GateDecision(false, "Skipped: Only Rapido mode is ON")
+        if (isRapido && !onlyRapido && !olaUberEnabled) {
+            return GateDecision(false, "Skipped: Rapido toggle is OFF", checked)
         }
-        if (!onlyRapido && !olaUberEnabled && isRapido) {
-            return GateDecision(false, "Skipped: Rapido disabled")
-        }
-        if (!olaUberEnabled && (isOla || isUber)) {
-            return GateDecision(false, "Skipped: Ola/Uber toggle is OFF")
+        if ((isOla || isUber) && !olaUberEnabled) {
+            return GateDecision(false, "Skipped: Ola/Uber toggle is OFF", checked)
         }
 
-        // 3. If ALL ride filters are OFF -> Direct Accept!
+        // 3. Direct Accept if ALL ride filter switches are OFF
         val anyFilterOn = pickupCapEnabled || dropCapEnabled || minFareEnabled || parcelOnlyMode
         if (!anyFilterOn) {
-            return GateDecision(true, "Direct Accept (all filters OFF)")
+            checked.add("ALL_FILTERS_OFF -> DIRECT_ACCEPT")
+            return GateDecision(true, "Direct Accept (all filters OFF)", checked)
         }
 
-        // 4. Parcel Only Mode Check (when ON, non-parcel rides are rejected)
-        if (parcelOnlyMode && !isParcelRide) {
-            return GateDecision(false, "Skipped: Parcel Only mode is ON")
+        // 4. Parcel Only Mode — ONLY enforced if parcelOnlyMode is ON
+        if (parcelOnlyMode) {
+            checked.add("PARCEL_ONLY=ON")
+            if (!isParcelRide) {
+                return GateDecision(false, "Skipped: Parcel Only mode is ON (ride is not parcel)", checked)
+            }
         }
 
-        // 5. Pickup Max Check (strict: pickupKm <= maxPickupKm)
-        if (pickupCapEnabled) {
+        // 5. Pickup Max Distance — ONLY enforced if pickupCapEnabled is ON and limit > 0
+        if (pickupCapEnabled && maxPickupKm > 0.0) {
+            checked.add("PICKUP_MAX<=${maxPickupKm}km")
             if (pickupKm != null && pickupKm > maxPickupKm) {
-                return GateDecision(false, "Skipped: Pickup ${pickupKm}km > Max ${maxPickupKm}km")
+                return GateDecision(
+                    false,
+                    "Skipped: Pickup ${pickupKm}km exceeds rider limit ${maxPickupKm}km",
+                    checked
+                )
             }
         }
 
-        // 6. Drop Max Check (strict: dropKm <= maxDropKm)
-        if (dropCapEnabled) {
+        // 6. Drop Max Distance — ONLY enforced if dropCapEnabled is ON and limit > 0
+        if (dropCapEnabled && maxDropKm > 0.0) {
+            checked.add("DROP_MAX<=${maxDropKm}km")
             if (dropKm != null && dropKm > maxDropKm) {
-                return GateDecision(false, "Skipped: Drop ${dropKm}km > Max ${maxDropKm}km")
+                return GateDecision(
+                    false,
+                    "Skipped: Drop ${dropKm}km exceeds rider limit ${maxDropKm}km",
+                    checked
+                )
             }
         }
 
-        // 7. Minimum Fare + Tip Check (strict: fareRupees >= minFareRupees)
-        if (minFareEnabled) {
+        // 7. Minimum Fare + Tip — ONLY enforced if minFareEnabled is ON and limit > 0
+        // Example: If rider sets ₹18 -> ₹17 is REJECTED, ₹18 or more is ACCEPTED
+        if (minFareEnabled && minFareRupees > 0) {
+            checked.add("MIN_FARE>=₹$minFareRupees")
             if (fareRupees != null && fareRupees < minFareRupees) {
-                return GateDecision(false, "Skipped: Fare ₹$fareRupees < Min ₹$minFareRupees")
+                return GateDecision(
+                    false,
+                    "Skipped: Fare ₹$fareRupees is below rider minimum ₹$minFareRupees",
+                    checked
+                )
             }
         }
 
-        // All active filters passed!
-        return GateDecision(true, "All active filters matched")
+        return GateDecision(true, "Accepted: All ON filters matched", checked)
     }
 
-    /**
-     * Convenience boolean helper for RideAutoAcceptService.kt
-     */
     fun shouldAcceptRide(
         packageName: String,
         pickupKm: Double?,
@@ -173,15 +183,13 @@ object AutoAcceptGateConfig {
         isParcelRide: Boolean
     ): Boolean = evaluateRide(packageName, pickupKm, dropKm, fareRupees, isParcelRide).accepted
 
-    /**
-     * Helper to detect whether screen text belongs to a Parcel / Delivery ride.
-     */
     fun isParcelText(screenText: String?): Boolean {
         if (screenText.isNullOrBlank()) return false
         val lower = screenText.lowercase(Locale.ROOT)
         return lower.contains("parcel") ||
             lower.contains("delivery") ||
             lower.contains("package") ||
+            lower.contains("courier") ||
             lower.contains("पार्सल") ||
             lower.contains("পাৰ্চেল") ||
             lower.contains("পার্সেল") ||
